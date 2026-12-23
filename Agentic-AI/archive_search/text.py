@@ -26,7 +26,8 @@ def normalise(word: str) -> str:
     word = word.replace("'s", "")
     if len(word) > 4 and word.endswith("ies"):
         return word[:-3] + "y"
-    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+    # Not every final 's' is a plural: class, virus, crisis, christmas.
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is", "as")):
         return word[:-1]
     return word
 

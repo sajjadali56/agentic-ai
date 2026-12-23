@@ -16,6 +16,7 @@ langchain-openai = "*"
 requests = "*"
 streamlit = "*"
 pandas = "*"
+scikit-learn = "*"
 
 [dev-packages]
 

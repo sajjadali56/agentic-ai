@@ -11,7 +11,7 @@ pipenv run streamlit run app.py         # the hub UI
 pipenv run python -m news_briefing.graph   # news graph in the terminal
 pipenv run python tests/smoke_test.py   # render every registered page headlessly
 pipenv run python tests/test_archive_search.py   # retrieval unit tests + page query test
-pipenv run python -m archive_search "query"      # search the archive in the terminal
+pipenv run python -m archive_search "query" --method both   # bm25 | lsa | both
 cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook (MiKTeX)
 ```
 
@@ -23,7 +23,7 @@ cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook
 - `ui/components.py`: HTML building blocks (`hero`, `stat_tiles`, `module_card`, `article_grid`, `steps`, `callout`, `graph_diagram`, ...).
 - `views/`: one script per page. `views/_template.py` is the starter for new modules.
 - `news_briefing/`: LangGraph package (state, nodes, routers, builder, RSS parser, SQLite storage). No Streamlit imports here.
-- `archive_search/`: RAG retrieval from scratch (documents -> chunking -> text/tokenize -> bm25). No LLM; reads `news.db`.
+- `archive_search/`: RAG retrieval, no LLM; reads `news.db`. Shared front half (documents -> chunking -> text), then retrievers behind the `Retriever` protocol in `retriever.py`: `bm25.py` (hand-written, sparse) and `lsa.py` (TF-IDF + TruncatedSVD, dense). New retrievers (e.g. BERT) implement `.search(query, top_k, one_per_document) -> list[Hit]` and plug into the page and CLI.
 - `agent/`, `basics/`: early LangChain / Ollama experiments.
 - `docs/learning/handbook.tex`: LaTeX learning notes for every component; `handbook.pdf` is the built copy.
 

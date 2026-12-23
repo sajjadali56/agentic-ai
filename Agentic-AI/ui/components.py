@@ -125,9 +125,10 @@ def search_results(hits: Iterable[dict]) -> None:
     for hit in hits:
         width = 100 * hit["score"] / (hit["max_score"] or 1)
         terms = "".join(pill(f"{t} +{s:.2f}", "tag") for t, s in hit["terms"].items())
+        badges = "".join(pill(text, kind) for text, kind in hit.get("badges", ()))
         cards.append(
             '<article class="article result">'
-            f'<div class="meta"><span class="cite">[{hit["number"]}]</span>{pill(hit["source"])}'
+            f'<div class="meta"><span class="cite">[{hit["number"]}]</span>{pill(hit["source"])}{badges}'
             f'<span class="date">{esc(hit["chunk_label"])}</span></div>'
             f'<h4>{esc(hit["title"])}</h4>'
             f'<p class="summary">{hit["body_html"]}</p>'
@@ -138,6 +139,14 @@ def search_results(hits: Iterable[dict]) -> None:
             "</article>"
         )
     _render(f'<div class="result-list">{"".join(cards)}</div>')
+
+
+def column_heading(text: str) -> None:
+    _render(f'<div class="col-head">{esc(text)}</div>')
+
+
+def pill_row(items: Iterable[str], kind: str = "tag") -> None:
+    _render(f'<div class="pill-row">{"".join(pill(i, kind) for i in items)}</div>')
 
 
 def quote(body_html: str, citation: str) -> None:

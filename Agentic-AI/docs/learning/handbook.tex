@@ -86,7 +86,9 @@ Agentic-AI/
     state.py  sources.py  nodes.py  graph_builder.py
     rss_parser.py  storage.py  graph.py (CLI runner)
   archive_search/        RAG retrieval from scratch (no LLM)
-    documents.py  chunking.py  text.py  bm25.py  __main__.py (CLI)
+    documents.py  chunking.py  text.py      shared front half
+    retriever.py  Hit + Retriever protocol (the swappable part)
+    bm25.py  lsa.py  __main__.py (CLI)
   agent/runner.py        create_agent + structured output experiment
   basics/                first Ollama experiments
   assets/                logo and icon (SVG)
@@ -388,7 +390,7 @@ this list.
 Search for ``climate summit'' and you may only match on ``summit'', because no
 article in the archive says ``climate''. Search for ``car'' and you will miss ``vehicle''.
 BM25 is fast, transparent and surprisingly strong, but it does not know
-synonyms. \textbf{Embeddings} (step 2) fix this. Production systems often
+synonyms. \textbf{Dense embeddings} address this: LSA in step 2, BERT later. Production systems often
 combine both (\emph{hybrid search}).
 \end{gotcha}
 
@@ -405,7 +407,7 @@ combine both (\emph{hybrid search}).
 
 \subsection{What comes next}\label{sec:ragnext}
 \begin{enumerate}[nosep]
-  \item \textbf{Embeddings}: \code{sentence-transformers} (small, free, CPU). Each chunk
+  \item \textbf{Embeddings}: LSA (step 2, Section~\ref{sec:rag2}), then \code{sentence-transformers}. Each chunk
         becomes a vector, and similar meaning gives nearby vectors (cosine similarity).
   \item \textbf{Vector store}: persist vectors in Chroma, and filter by publisher or date
         (\emph{metadata filtering}).
@@ -414,6 +416,163 @@ combine both (\emph{hybrid search}).
   \item \textbf{Generation}: replace the extractive answer node with an LLM that must
         cite \code{[n]} for every claim.
 \end{enumerate}
+
+% =====================================================================
+\section{RAG step 2: sparse vs dense retrieval (LSA)}\label{sec:rag2}
+
+Step 1 showed the core limit of keyword search: it matches \emph{words}, not
+\emph{meaning}. Step 2 adds a second retriever that works with meaning, using
+only classic machine learning, and puts the two side by side.
+
+\subsection{One interface, many retrievers}
+\file{archive\_search/retriever.py} defines the contract:
+\begin{lstlisting}
+@dataclass(frozen=True)
+class Hit:
+    chunk: Chunk
+    score: float
+    contributions: dict[str, float]   # why it scored that
+
+class Retriever(Protocol):
+    name: str
+    chunks: list[Chunk]
+    def search(self, query, top_k=5, one_per_document=True) -> list[Hit]: ...
+\end{lstlisting}
+\code{BM25Index} and \code{LSAIndex} both satisfy it. A \code{Protocol} is
+\emph{structural typing}: no inheritance is needed, only the right attributes
+and methods (``if it quacks like a duck\dots''). The page, the CLI and a future
+LangGraph \code{retrieve} node only ever call \code{.search()}.
+
+\begin{idea}[The retriever is a swappable part]
+Ingestion and chunking are shared; only the ranking changes. When BERT
+embeddings arrive they become a third class with the same \code{.search()}, and
+nothing else in the project has to change. Production RAG systems are built
+around exactly this boundary.
+\end{idea}
+
+\subsection{Sparse vs dense vectors}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \textbf{Sparse (BM25, TF-IDF)} & \textbf{Dense (LSA, BERT)} \\
+\midrule
+Length & one slot per vocabulary word ($\approx$3{,}000) & $k$ numbers (here 100) \\
+Values & almost all zero & all used \\
+A slot means & ``contains word \emph{w}'' & a learned direction (``topic'') \\
+Matches & exact (normalised) words & related meaning \\
+Explainable & very: per-term scores & partly: per-topic shares \\
+No overlap with query & score 0, not returned & still gets a score \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Cosine similarity}
+Two texts are compared by the \emph{angle} between their vectors, not their length:
+\[
+\cos(\mathbf q,\mathbf d)=\frac{\mathbf q\cdot\mathbf d}{\lVert\mathbf q\rVert\,\lVert\mathbf d\rVert}
+=\sum_i \hat q_i\,\hat d_i
+\qquad\text{where }\hat{\mathbf v}=\mathbf v/\lVert\mathbf v\rVert
+\]
+1 means the same direction, 0 means unrelated (perpendicular). \file{lsa.py}
+normalises every chunk vector to unit length once, so at search time the cosine
+is a single matrix product, \code{self.vectors @ q}. The sum form also gives
+explainability for free: the term $\hat q_i\,\hat d_i$ is topic $i$'s share of the
+score. That is what the topic pills on each LSA result show.
+
+\subsection{LSA in three steps}
+\paragraph{1. TF-IDF.} Build the chunk $\times$ term matrix $X$. Each cell is
+\[
+\mathrm{tfidf}(t,d)=\bigl(1+\ln f(t,d)\bigr)\cdot\Bigl(\ln\frac{1+N}{1+n_t}+1\Bigr)
+\]
+(\code{sublinear\_tf=True} gives the $1+\ln f$; scikit-learn smooths the idf),
+and then each row is scaled to unit length. It uses the same \code{tokenize()} as BM25,
+so both retrievers see identical terms.
+
+\paragraph{2. Truncated SVD.} Factorise the matrix and keep only the $k$ strongest directions:
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\draw[fill=embersoft,draw=ember] (0,0) rectangle (3.2,1.6) node[midway]{$X$};
+\node at (1.6,-0.3) {\scriptsize chunks $\times$ terms};
+\node at (3.65,0.8) {$\approx$};
+\draw[fill=violetsoft,draw=violet] (4.1,0) rectangle (4.7,1.6) node[midway]{$U_k$};
+\node at (4.4,-0.3) {\scriptsize chunks$\times k$};
+\draw[fill=violetsoft,draw=violet] (4.9,1.0) rectangle (5.5,1.6) node[midway]{$\Sigma_k$};
+\draw[fill=violetsoft,draw=violet] (5.7,1.0) rectangle (8.9,1.6) node[midway]{$V_k^{\top}$};
+\node at (7.3,0.7) {\scriptsize $k\times$ terms (\code{components\_})};
+\end{tikzpicture}
+\end{center}
+A row of $U_k\Sigma_k$ is the chunk's \textbf{embedding} (\code{svd.transform}).
+A row of $V_k^\top$ says how strongly each word loads on topic $i$. These
+are the \code{+ side} / \code{- side} lists in the Inspect tab.
+
+\paragraph{3. Search.} The query goes through the \emph{fitted} TF-IDF and SVD
+(\code{transform}, never \code{fit}). It is normalised, compared with every chunk by
+cosine, and kept if the score is at least the threshold.
+
+\begin{idea}[Why LSA can find synonyms]
+SVD squeezes $\approx$3{,}000 word dimensions into $k$. To lose as little as
+possible, it merges words that keep appearing \emph{in the same chunks}. If
+``warming'' and ``climate'' co-occur, they end up on the same axis, so a
+query with one lands near chunks with the other. The \emph{How LSA reads your
+query} pills show this directly: they are the query vector projected back
+onto words ($\mathbf q_k V_k^\top$).
+\end{idea}
+
+\begin{gotcha}[Dense retrievers always return something]
+Every chunk has \emph{some} cosine with the query, so without a threshold LSA
+returns $k$ results even for nonsense. That is why there is a
+\emph{minimum cosine similarity} slider. In the LangGraph step this becomes a
+proper \textbf{grade} node: ``are these results relevant enough, or should I say
+I don't know?''
+\end{gotcha}
+
+\begin{gotcha}[More LSA pitfalls]
+\begin{itemize}[nosep]
+  \item \textbf{Unknown words}: a query word that is not in the vocabulary has no vector. With
+        \code{min\_df=2}, a word must appear in at least two chunks to be kept.
+  \item \textbf{Fitted to this archive}: topics come from \emph{your} articles. New articles mean
+        the model has to be fitted again (the page does this when \file{news.db} changes).
+  \item \textbf{Bag of words}: ``dog bites man'' and ``man bites dog'' get the same vector.
+  \item \textbf{Sign is arbitrary}: an SVD axis can flip between runs; \code{random\_state=0} keeps it stable.
+  \item \textbf{Too few or too many topics}: with too few, everything blurs together; with too many, it is
+        back to matching exact words.
+\end{itemize}
+\end{gotcha}
+
+\subsection{Reading the Compare view}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Found by both] Strong evidence: the words and the topic agree.
+  \item[Only BM25] Exact word match, but the passage is about something else overall.
+  \item[Only LSA] Related by topic. With the \emph{found by meaning} badge it shares
+        \emph{no} word with the query: this is the case BM25 cannot handle.
+  \item[Agreement] Jaccard overlap $|A\cap B|/|A\cup B|$ of the two article sets.
+\end{description}
+
+\begin{tryit}
+\begin{enumerate}[nosep]
+  \item Search ``global warming''. Does LSA surface climate stories that BM25 misses? Check the badges.
+  \item Set Topics to 5, then 200. When does LSA blur everything together, and when does it behave like keyword search?
+  \item Raise the minimum similarity until LSA returns nothing for a nonsense query (``purple giraffe'').
+  \item Inspect tab: find a topic whose + and - sides are clearly two different themes.
+  \item Terminal: \code{pipenv run python -m archive\_search "ceasefire" --method both}.
+  \item Write a third retriever, \code{RandomRetriever}, that returns random chunks. Plug it into the CLI.
+        If you only had to change one place, the interface works.
+\end{enumerate}
+\end{tryit}
+
+\subsection{Where this is heading}
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+ & \textbf{BM25} & \textbf{LSA} & \textbf{Sentence-BERT (later)} \\
+\midrule
+Learns from & nothing (formula) & this archive & billions of sentences \\
+Word order & no & no & yes \\
+Synonyms & no & from co-occurrence & yes, general language \\
+Cost & tiny & small (scikit-learn) & PyTorch + model download \\
+\bottomrule
+\end{tabular}
+\end{center}
 
 % =====================================================================
 \section{Streamlit: how the UI works}
@@ -568,6 +727,10 @@ Chunk & A small passage of a document; the unit that gets indexed and retrieved.
 idf & Inverse document frequency: rare terms get a higher weight. \\
 BM25 & Keyword ranking formula combining idf, term-frequency saturation and length damping. \\
 Embedding & A vector representing meaning; similar texts give nearby vectors. \\
+Sparse / dense & One slot per word, mostly zeros / a few hundred numbers, all used. \\
+Cosine similarity & Angle between two vectors; 1 = same direction, 0 = unrelated. \\
+LSA & TF-IDF matrix factorised by SVD into $k$ topics; classic-ML embeddings. \\
+Retriever & Anything with \code{.search(query, top\_k) -> list[Hit]}; the swappable part of RAG. \\
 \bottomrule
 \end{tabular}
 

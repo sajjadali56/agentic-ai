@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT))
 from archive_search.bm25 import BM25Index  # noqa: E402
 from archive_search.chunking import chunk_documents, split_words  # noqa: E402
 from archive_search.documents import Document  # noqa: E402
+from archive_search.lsa import LSAIndex  # noqa: E402
+from archive_search.retriever import Retriever  # noqa: E402
 from archive_search.text import tokenize  # noqa: E402
 
 
@@ -33,6 +35,7 @@ def test_split_words_rejects_bad_overlap():
 
 def test_tokenize_normalises():
     assert tokenize("The Elections and the voters' policies") == ["election", "voter", "policy"]
+    assert tokenize("Christmas crisis virus class") == ["christmas", "crisis", "virus", "class"]
 
 
 def corpus() -> BM25Index:
@@ -61,6 +64,48 @@ def test_no_overlap_returns_nothing():
     assert corpus().search("the and of") == []                   # only stopwords
 
 
+def synonym_corpus():
+    """Two clear themes. 'car' and 'vehicle' co-occur, but doc 'c' only says 'vehicle'."""
+    docs = [
+        Document("a", "car vehicle road engine", {"title": "A"}),
+        Document("b", "car vehicle road traffic", {"title": "B"}),
+        Document("c", "vehicle road traffic engine", {"title": "C"}),
+        Document("d", "banana fruit sweet juice", {"title": "D"}),
+        Document("e", "apple fruit sweet juice", {"title": "E"}),
+        Document("f", "mango fruit juice market", {"title": "F"}),
+    ]
+    return chunk_documents(docs, size=50, overlap=5)
+
+
+def test_lsa_finds_synonym_bm25_misses():
+    chunks = synonym_corpus()
+    bm25_ids = {h.chunk.doc_id for h in BM25Index(chunks).search("car", top_k=10)}
+    lsa_ids = {h.chunk.doc_id for h in LSAIndex(chunks, n_topics=2, min_df=1).search("car", top_k=10)}
+    assert "c" not in bm25_ids                   # 'c' never says 'car'
+    assert "c" in lsa_ids                        # ...but shares the vehicle topic
+    assert not lsa_ids & {"d", "e", "f"}         # fruit stays far away
+
+
+def test_lsa_scores_are_cosines_and_explained():
+    hits = LSAIndex(synonym_corpus(), n_topics=2, min_df=1).search("vehicle traffic", top_k=3)
+    assert hits and all(-1.0 <= h.score <= 1.0 + 1e-9 for h in hits)
+    assert all(sum(h.contributions.values()) <= h.score + 1e-9 for h in hits)   # top-3 topic shares
+
+
+def test_lsa_unknown_words():
+    lsa = LSAIndex(synonym_corpus(), n_topics=2, min_df=1)
+    assert lsa.search("spaceship") == []
+    assert lsa.unknown_terms("spaceship car") == ["spaceship"]
+
+
+def test_both_satisfy_retriever_protocol():
+    chunks = synonym_corpus()
+    retrievers: list[Retriever] = [BM25Index(chunks), LSAIndex(chunks, n_topics=2, min_df=1)]
+    for retriever in retrievers:
+        assert retriever.name and retriever.chunks is chunks
+        assert isinstance(retriever.search("road", top_k=2), list)
+
+
 def test_page_answers_a_query():
     from streamlit.testing.v1 import AppTest
 
@@ -68,10 +113,17 @@ def test_page_answers_a_query():
     app.run()
     app.switch_page("views/archive.py")
     app.run()
-    app.text_input(key="archive.query").set_value("climate").run()
+    app.text_input(key="archive.query").set_value("climate summit").run()
     assert not app.exception, [e.message for e in app.exception]
     html = " ".join(m.value for m in app.markdown)
-    assert "Best passage" in html or "No matching terms" in html
+    assert "BM25 · keyword match" in html and "LSA · topic match" in html     # Compare is the default
+
+    for method in ("BM25", "LSA"):
+        app.session_state["archive.method"] = method
+        app.run()
+        assert not app.exception, [e.message for e in app.exception]
+        html = " ".join(m.value for m in app.markdown)
+        assert "Best passage" in html or "No results" in html, method
 
 
 if __name__ == "__main__":

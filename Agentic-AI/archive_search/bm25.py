@@ -16,20 +16,17 @@ match buried in a long one (b).
 
 import math
 from collections import Counter
-from dataclasses import dataclass
 
 from archive_search.chunking import Chunk
+from archive_search.retriever import Hit, finalise
 from archive_search.text import tokenize
 
 
-@dataclass(frozen=True)
-class Hit:
-    chunk: Chunk
-    score: float
-    contributions: dict[str, float]   # term -> its share of the score (explainability)
-
-
 class BM25Index:
+    """Sparse keyword retriever. Implements the ``Retriever`` protocol."""
+
+    name = "BM25"
+
     def __init__(self, chunks: list[Chunk], k1: float = 1.5, b: float = 0.75):
         self.chunks = chunks
         self.k1 = k1
@@ -76,13 +73,4 @@ class BM25Index:
                 if self.term_freqs[position][term]
             }
             hits.append(Hit(self.chunks[position], sum(contributions.values()), contributions))
-        hits.sort(key=lambda hit: hit.score, reverse=True)
-
-        if one_per_document:
-            seen, unique = set(), []
-            for hit in hits:
-                if hit.chunk.doc_id not in seen:
-                    seen.add(hit.chunk.doc_id)
-                    unique.append(hit)
-            hits = unique
-        return hits[:top_k]
+        return finalise(hits, top_k, one_per_document)

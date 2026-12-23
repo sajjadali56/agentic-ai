@@ -159,7 +159,11 @@ section[data-testid="stSidebar"] .stRadio label p {{ color: #e9eaee !important; 
 .result-list {{ display:grid; gap: 14px; }}
 .article.result .tags {{ display:flex; flex-wrap:wrap; gap:6px; margin: 0 0 12px; }}
 .cite {{ font: 700 13px var(--mono); color: var(--violet); margin-right: 8px; }}
-.meta .cite + .pill {{ margin-right:auto; }}
+.article.result .meta {{ justify-content:flex-start; flex-wrap:wrap; }}
+.article.result .meta .date {{ margin-left:auto; }}
+.pill-row {{ display:flex; flex-wrap:wrap; gap:6px; margin: 2px 0 14px; }}
+.col-head {{ font: 700 13px var(--mono); letter-spacing:.1em; text-transform:uppercase; color: var(--violet);
+  border-bottom: 2px solid var(--violet-soft); padding-bottom: 6px; margin: 6px 0 12px; }}
 mark {{ background: #ffe3b8; color: var(--ink); padding: 0 2px; border-radius: 3px; }}
 .score {{ display:flex; align-items:center; gap:10px; margin: 0 0 10px; }}
 .score .bar {{ flex:1; height:6px; border-radius:999px; background:#efece5; overflow:hidden; }}
