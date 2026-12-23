@@ -1,0 +1,26 @@
+[[source]]
+url = "https://pypi.org/simple"
+verify_ssl = true
+name = "pypi"
+
+[packages]
+langgraph = "*"
+ollama = "*"
+langchain = "*"
+wikipedia = "*"
+langchain-community = "*"
+langchain-anthropic = "*"
+python-dotenv = "*"
+pydantic = "*"
+langchain-openai = "*"
+requests = "*"
+streamlit = "*"
+pandas = "*"
+scikit-learn = "*"
+nltk = "*"
+sentence-transformers = "*"
+
+[dev-packages]
+
+[requires]
+python_version = "3.11"

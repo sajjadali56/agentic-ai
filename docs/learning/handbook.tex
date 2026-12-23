@@ -1,0 +1,992 @@
+% Agentic AI Lab -- Learning Handbook
+% Build:  cd docs/learning && latexmk -pdf handbook.tex
+% Clean:  latexmk -c
+\documentclass[11pt,a4paper,openany]{report}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.3cm,headheight=14pt]{geometry}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+
+% ------------------------------------------------------------------ palette
+\definecolor{ink}{HTML}{14161C}
+\definecolor{ember}{HTML}{E0673A}
+\definecolor{embersoft}{HTML}{FDEEE6}
+\definecolor{teal}{HTML}{16877C}
+\definecolor{tealsoft}{HTML}{E3F4F1}
+\definecolor{violet}{HTML}{6552D0}
+\definecolor{violetsoft}{HTML}{EEEBFC}
+\definecolor{paper}{HTML}{F7F5F0}
+\definecolor{muted}{HTML}{6B7180}
+
+\hypersetup{colorlinks=true,linkcolor=ember,urlcolor=violet}
+
+\lstdefinestyle{py}{
+  language=Python, basicstyle=\ttfamily\small, keywordstyle=\color{violet}\bfseries,
+  stringstyle=\color{teal}, commentstyle=\color{muted}\itshape, backgroundcolor=\color{paper},
+  frame=single, rulecolor=\color{paper}, breaklines=true, showstringspaces=false,
+  columns=fullflexible, keepspaces=true, xleftmargin=4pt, framexleftmargin=4pt
+}
+\lstset{style=py}
+
+\newtcolorbox{idea}[1][Key idea]{colback=embersoft,colframe=ember,fonttitle=\bfseries,title={#1},arc=2mm,boxrule=0.6pt}
+\newtcolorbox{gotcha}[1][Gotcha]{colback=violetsoft,colframe=violet,fonttitle=\bfseries,title={#1},arc=2mm,boxrule=0.6pt}
+\newtcolorbox{tryit}[1][Try it]{colback=tealsoft,colframe=teal,fonttitle=\bfseries,title={#1},arc=2mm,boxrule=0.6pt}
+
+\newcommand{\file}[1]{\texttt{\color{ember}#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+% ------------------------------------------------------------------ structure styling
+% Parts: a full page with a large label. Chapters: big ember number, title, rule.
+\titleformat{\part}[display]{\centering\normalfont\bfseries\color{ink}}
+  {\large\color{ember}\MakeUppercase{\partname}~\thepart}{10pt}{\Huge}
+\titleformat{\chapter}[display]{\normalfont\bfseries\color{ink}}
+  {\color{ember}\fontsize{54}{54}\selectfont\thechapter}{4pt}{\huge}
+  [\vspace{4pt}{\color{ember}\titlerule[1.2pt]}]
+\titlespacing*{\chapter}{0pt}{-10pt}{26pt}
+\titleformat{\section}{\normalfont\Large\bfseries\color{ink}}{\color{ember}\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\color{ink}}{\color{ember}\thesubsection}{0.8em}{}
+\titlespacing*{\section}{0pt}{18pt}{8pt}
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{1}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+\fancyhead[L]{\small\color{muted}Agentic AI Lab}
+\fancyhead[R]{\small\color{muted}\leftmark}
+\fancyfoot[C]{\small\color{muted}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\color{line}\hrule height\headrulewidth}
+\definecolor{line}{HTML}{E6E2D9}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\small\color{muted}\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+\begin{document}
+
+% ------------------------------------------------------------------ title page
+\begin{titlepage}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[ink] (current page.north west) rectangle ([yshift=-11cm]current page.north east);
+  \fill[ember] ([yshift=-11cm]current page.north west) rectangle ([yshift=-11.25cm]current page.north east);
+  \node[anchor=north west,text width=15cm,align=left] at ([xshift=2.5cm,yshift=-3.2cm]current page.north west)
+    {\color{ember}\sffamily\bfseries\large AGENTIC AI LAB\\[14pt]
+     \color{white}\rmfamily\bfseries\fontsize{38}{42}\selectfont Learning~Handbook\\[12pt]
+     \color{white!75!ink}\mdseries\Large LangGraph, retrieval and the road to LLM agents};
+\end{tikzpicture}
+\vspace*{11.5cm}
+
+\noindent{\color{muted}\large Personal study notes, built project by project.}\par
+\vspace{1cm}
+\noindent\begin{tabular}{@{}ll@{}}
+\color{ember}\textbf{Part I} & Getting started \\
+\color{ember}\textbf{Part II} & Orchestration with LangGraph \\
+\color{ember}\textbf{Part III} & Retrieval: the R in RAG \\
+\color{ember}\textbf{Part IV} & Building the app \\
+\color{ember}\textbf{Part V} & Toward LLM agents \\
+\end{tabular}
+\vfill
+\noindent{\color{muted}Last built \today}
+\end{titlepage}
+
+\tableofcontents
+
+% =====================================================================
+\part{Getting started}
+
+\chapter{How to use this handbook}
+This document explains every moving part of the project so that you can
+come back months later and pick it up quickly. Each chapter maps to real
+files; file names are highlighted like \file{news\_briefing/nodes.py}.
+
+\begin{itemize}[nosep]
+  \item \textbf{Key idea} boxes hold the concept worth remembering.
+  \item \textbf{Gotcha} boxes hold mistakes that are easy to make.
+  \item \textbf{Try it} boxes hold small exercises to cement the idea.
+\end{itemize}
+
+\noindent Update this file whenever you add a module (see Chapter~\ref{sec:newmodule}).
+
+\section{Project map}
+\begin{lstlisting}[language={}]
+Agentic-AI/
+  app.py                 Streamlit entry: page config, styles, navigation
+  ui/
+    registry.py          list of hub modules (the ONE place to register pages)
+    components.py        reusable HTML building blocks (hero, cards, grid ...)
+    styles.py            global CSS design system (colours, fonts, layout)
+  views/
+    home.py              overview page, generated from the registry
+    news.py              News Briefing page
+    archive.py           Ask the Archive page (RAG retrieval)
+    llm_lab.py           placeholder for the Ollama work
+    _template.py         copy this to start a new module
+  news_briefing/         LangGraph RSS workflow (no Streamlit code here)
+    state.py  sources.py  nodes.py  graph_builder.py
+    rss_parser.py  storage.py  graph.py (CLI runner)
+  archive_search/        RAG retrieval lab (no LLM yet)
+    documents.py  chunking.py   shared front half
+    text.py                     tokenizer + stemmers (word-based models)
+    retriever.py                Hit + Retriever protocol (the swappable part)
+    bm25.py  lsa.py  embeddings.py   the retrievers
+    catalog.py                  the four models: descriptions + how to build
+    __main__.py                 CLI
+  .cache/embeddings/     cached BERT vectors (git-ignored)
+  agent/runner.py        create_agent + structured output experiment
+  basics/                first Ollama experiments
+  assets/                logo and icon (SVG)
+  .streamlit/config.toml Streamlit theme
+  tests/smoke_test.py    renders every page headlessly
+  tests/test_archive_search.py  unit tests for the retrievers
+  docs/learning/         this handbook
+\end{lstlisting}
+
+\begin{idea}[Separation of concerns]
+Graph logic lives in a package (\file{news\_briefing/}) that knows nothing about
+Streamlit. The page in \file{views/} only invokes the graph and draws results.
+That is why the same graph also runs from the terminal with
+\code{python -m news\_briefing.graph}.
+\end{idea}
+
+% =====================================================================
+\part{Orchestration with LangGraph}
+
+\chapter{LangGraph fundamentals}
+
+LangGraph models an agent as a \emph{state machine}: a shared \textbf{state}
+dictionary flows through \textbf{nodes} (Python functions) connected by
+\textbf{edges}. Some edges are \emph{conditional}: a routing function inspects
+the state and picks the next node.
+
+\section{State}
+Defined in \file{news\_briefing/state.py} as a \code{TypedDict}:
+\begin{lstlisting}
+class NewsState(TypedDict, total=False):
+    source_index: int
+    stage: Literal["next", "previous", "resolve", "finish"]
+    feed_xml: str
+    articles: list[Article]
+    issues: list[str]
+    history: list[str]
+\end{lstlisting}
+\code{total=False} means every key is optional, so nodes can return only the
+keys they change.
+
+\begin{idea}[Nodes return partial updates]
+A node receives the full state and returns a \emph{dict of changes}. LangGraph
+merges the changes into the state. By default a returned key
+\textbf{overwrites} the old value.
+\end{idea}
+
+\begin{gotcha}[Lists are overwritten, not appended]
+That is why the nodes write \code{"history": [*state.get("history", []), "..."]}:
+they copy the old list and add to it. The idiomatic alternative is a
+\emph{reducer}:
+\begin{lstlisting}
+from typing import Annotated
+import operator
+history: Annotated[list[str], operator.add]
+\end{lstlisting}
+With a reducer a node can simply return \code{\{"history": ["fetched BBC"]\}} and
+LangGraph appends it. \code{MessagesState} uses the same trick for chat messages.
+\end{gotcha}
+
+\section{Nodes}
+A node is any function \code{(state) -> dict}. Example from \file{nodes.py}:
+\begin{lstlisting}
+def fetch_feed(state: NewsState) -> NewsState:
+    source = get_source(state["source_index"])
+    response = requests.get(source["url"], timeout=20)
+    return {"feed_xml": response.text, "issues": []}
+\end{lstlisting}
+Errors are caught and turned into \code{issues} rather than raised, so the
+graph can \emph{route} around failures instead of crashing.
+
+\section{Edges and conditional edges}
+\begin{lstlisting}
+builder.add_edge(START, "fetch_feed")             # always
+builder.add_edge("fetch_feed", "parse_feed")      # always
+builder.add_conditional_edges("parse_feed", route_after_parse)
+
+def route_after_parse(state) -> Literal["resolve_issues", "save_results"]:
+    return "resolve_issues" if state.get("issues") else "save_results"
+\end{lstlisting}
+
+\begin{idea}[Why the \code{Literal} return type matters]
+LangGraph reads the \code{Literal[...]} annotation to learn which nodes a router
+may jump to. That is how it can draw the diagram on the \emph{How it works}
+tab without running anything.
+\end{idea}
+
+\section{Compiling and checkpointers}
+\begin{lstlisting}
+graph = builder.compile(checkpointer=InMemorySaver())
+config = {"configurable": {"thread_id": "news-learning-run"}}
+state = graph.invoke(initial_state, config)
+\end{lstlisting}
+A \textbf{checkpointer} saves the state after every step, keyed by
+\code{thread\_id}. It is what makes pausing and resuming possible.
+\code{InMemorySaver} forgets everything when the process ends;
+\code{SqliteSaver} (package \code{langgraph-checkpoint-sqlite}) persists to disk.
+
+\section{Human in the loop: \texttt{interrupt} and \texttt{Command}}
+\begin{lstlisting}
+def resolve_issues(state):
+    decision = interrupt({"source": ..., "issues": state["issues"]})
+    if decision == "retry": ...
+\end{lstlisting}
+\begin{enumerate}[nosep]
+  \item \code{interrupt(payload)} stops the graph and saves a checkpoint.
+  \item \code{graph.invoke} returns early; the payload is in
+        \code{state["\_\_interrupt\_\_"][0].value}.
+  \item Your UI shows the payload and collects a decision.
+  \item \code{graph.invoke(Command(resume=decision), config)} continues;
+        \code{interrupt(...)} now \emph{returns} the decision.
+\end{enumerate}
+
+\begin{gotcha}[The interrupted node runs again from the top]
+On resume, LangGraph re-executes the whole node that called \code{interrupt},
+not just the line after it. Never put side effects (API calls, DB writes)
+\emph{before} \code{interrupt} in the same node or they will happen twice.
+Also: the same \code{thread\_id} must be used for the resume call.
+\end{gotcha}
+
+% =====================================================================
+\chapter{The News Briefing graph}
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=9mm and 16mm,
+  box/.style={rectangle,rounded corners=3pt,draw=ink!25,fill=white,minimum width=30mm,minimum height=8mm,font=\small\ttfamily},
+  term/.style={circle,fill=ink,text=white,font=\scriptsize\bfseries,minimum size=10mm},
+  hitl/.style={box,draw=ember,fill=embersoft},
+  arr/.style={-{Stealth[length=2.2mm]},draw=muted},
+  cond/.style={arr,dashed,draw=ember}
+]
+\node[term] (start) {START};
+\node[box,below=of start] (fetch) {fetch\_feed};
+\node[box,below=of fetch] (parse) {parse\_feed};
+\node[hitl,below left=of parse] (resolve) {resolve\_issues};
+\node[box,below right=of parse] (save) {save\_results};
+\node[box,below=of save] (next) {next\_source};
+\node[box,right=10mm of next] (prev) {previous\_source};
+\node[box,below=14mm of resolve] (finish) {finish};
+\node[term,below=of finish] (end) {END};
+
+\draw[arr] (start) -- (fetch);
+\draw[arr] (fetch) -- (parse);
+\draw[cond] (parse) -- node[left,font=\scriptsize]{issues} (resolve);
+\draw[cond] (parse) -- node[right,font=\scriptsize]{ok} (save);
+\draw[cond] (save) -- (next);
+\draw[cond] (save) -| (prev);
+\draw[cond] (save.west) -- ++(-6mm,0) |- (finish.east);
+\draw[cond] (resolve.north) |- node[pos=.75,above,font=\scriptsize]{retry / skip} (fetch.west);
+\draw[cond] (resolve) -- node[left,font=\scriptsize]{stop} (finish);
+\draw[cond] (next.east) -- ++(4mm,0) |- (fetch.east);
+\draw[cond] (next) |- (finish);
+\draw[arr] (finish) -- (end);
+\end{tikzpicture}
+\end{center}
+\noindent Dashed edges are conditional; the orange node pauses for a human.
+
+\section{File by file}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[\file{sources.py}] The list of feeds. Add a dict with \code{name} and \code{url} to add a publisher.
+  \item[\file{state.py}] \code{Article} and \code{NewsState} TypedDicts: the contract between nodes.
+  \item[\file{rss\_parser.py}] Uses \code{xml.etree.ElementTree} to read \code{<item>} elements and a
+        regex to strip HTML from descriptions. Only RSS 2.0 is handled; Atom feeds use \code{<entry>}.
+  \item[\file{storage.py}] SQLite. A \code{UNIQUE(source, link)} constraint plus
+        \code{INSERT OR IGNORE} gives free de-duplication. \code{connection.total\_changes}
+        tells how many rows were really inserted.
+  \item[\file{nodes.py}] One function per node, plus \code{DATABASE\_PATH} and \code{CSV\_PATH}.
+  \item[\file{graph\_builder.py}] Wires nodes and routers together and compiles the graph.
+  \item[\file{graph.py}] Terminal runner: same graph, \code{input()} instead of a radio button.
+\end{description}
+
+\begin{tryit}
+\begin{enumerate}[nosep]
+  \item Add a broken URL to \file{sources.py}, refresh in the UI and practise retry/skip/stop.
+  \item Convert \code{history} to a reducer (\code{Annotated[list[str], operator.add]}) and simplify every node.
+  \item Teach \code{parse\_feed} to also read Atom \code{<entry>} elements.
+\end{enumerate}
+\end{tryit}
+
+% =====================================================================
+\part{Retrieval: the R in RAG}
+
+\chapter{RAG step 1: Ask the Archive (retrieval only)}\label{sec:rag1}
+
+\section{What RAG is, and what it is not}
+\textbf{Retrieval-Augmented Generation} answers a question in two halves:
+\begin{enumerate}[nosep]
+  \item \textbf{Retrieve}: search your own documents for the passages most relevant to the question.
+  \item \textbf{Generate}: paste those passages into the prompt and let an LLM write the answer,
+        citing them.
+\end{enumerate}
+The model's weights never change. That is the difference from
+\textbf{fine-tuning}, which retrains the model on your data.
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \textbf{Fine-tuning} & \textbf{RAG} \\
+\midrule
+Model weights & changed by training & untouched \\
+Knowledge lives in & the model & a document store \\
+Adding new facts & retrain & add a document \\
+Can cite sources & no & yes \\
+Analogy & study before the exam & open-book exam \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{idea}[The retrieval half needs no LLM]
+Ingestion, chunking, indexing and ranking are ordinary code. This module builds
+all of it by hand. Generation is a single node added at the very end
+(Section~\ref{sec:ragnext}).
+\end{idea}
+
+\section{The pipeline, file by file}
+\begin{center}
+\begin{tikzpicture}[
+  node distance=5mm,
+  stage/.style={rectangle,rounded corners=3pt,draw=violet!60,fill=violetsoft,
+                minimum height=9mm,minimum width=21mm,font=\small\bfseries,align=center},
+  arr/.style={-{Stealth[length=2mm]},draw=muted}
+]
+\node[stage] (ing) {Ingest};
+\node[stage,right=of ing] (chk) {Chunk};
+\node[stage,right=of chk] (tok) {Tokenize};
+\node[stage,right=of tok] (idx) {Index};
+\node[stage,right=of idx,fill=embersoft,draw=ember] (rank) {Rank\\+ cite};
+\foreach \a/\b in {ing/chk,chk/tok,tok/idx,idx/rank} \draw[arr] (\a) -- (\b);
+\node[below=1mm of ing,font=\scriptsize\ttfamily] {documents.py};
+\node[below=1mm of chk,font=\scriptsize\ttfamily] {chunking.py};
+\node[below=1mm of tok,font=\scriptsize\ttfamily] {text.py};
+\node[below=1mm of idx,font=\scriptsize\ttfamily] {bm25.py};
+\node[below=1mm of rank,font=\scriptsize\ttfamily] {views/archive.py};
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Ingest.} \code{load\_news\_documents} turns each \file{news.db} row into a
+\code{Document(doc\_id, text, metadata)}. The \emph{metadata} (title, source, link,
+date) is what later makes citations possible, so it is copied onto every chunk.
+
+\paragraph{Chunk.} \code{split\_words(text, size, overlap)} slides a window of
+\code{size} words forward by \code{size - overlap} words:
+\begin{lstlisting}
+split_words("0 1 2 3 4 5 6 7 8 9", size=4, overlap=1)
+# ['0 1 2 3', '3 4 5 6', '6 7 8 9']   <- '3' and '6' appear twice
+\end{lstlisting}
+\begin{itemize}[nosep]
+  \item \textbf{Too large}: one chunk covers several topics, so the score is diluted and you send
+        an LLM lots of irrelevant text.
+  \item \textbf{Too small}: a chunk loses its context (``he said it would rise'': who? what?).
+  \item \textbf{Overlap}: protects sentences that cross a boundary, at the cost of some duplication.
+\end{itemize}
+Real systems often split on sentences, paragraphs or Markdown headings instead of
+raw word counts. The idea is the same.
+
+\paragraph{Tokenize.} \code{tokenize(text, stemmer)} lowercases, keeps word
+characters, drops \emph{stopwords} (``the'', ``and'') and reduces each word to a
+\emph{stem}. \textbf{The query goes through the same function}; otherwise the two
+sides would never match.
+
+\subsection*{Stemming: four ways to cut a word down}
+Stemming chops suffixes so that different forms of a word become one term.
+\file{text.py} offers four stemmers (pick one in the sidebar, or use \code{-{}-stemmer} in the CLI):
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Stemmer} & \textbf{Origin} & \textbf{Style} & \textbf{Example} \\
+\midrule
+simple & ours, two rules & plurals only & elections $\rightarrow$ election \\
+porter & Porter, 1980 & classic suffix rules & connection $\rightarrow$ connect \\
+snowball & Porter2 (NLTK) & Porter, fixed \& refined (\textbf{default}) & generously $\rightarrow$ generous \\
+lancaster & Paice/Husk, 1990 & very aggressive & maximum $\rightarrow$ maxim \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{idea}[A stem does not have to be a word]
+Snowball turns ``policies'' into \code{polici} and ``christmas'' into \code{christma}.
+That is fine: matching only needs the query and the documents to be cut \emph{the
+same way}. Over-stemming (Lancaster merging unrelated words) costs precision;
+under-stemming (our simple rule missing ``running'' vs ``run'') costs recall.
+\end{idea}
+\noindent\textbf{Lemmatisation} is the alternative: it maps a word to its
+dictionary form using a vocabulary and grammar (``better'' $\rightarrow$ ``good''). It is
+more accurate but needs extra data (e.g.\ WordNet or spaCy models). Neural models
+(Chapter~\ref{sec:rag3}) skip all of this: they keep the raw text and split it into
+sub-words themselves.
+
+\paragraph{Index.} \code{BM25Index} stores, for every chunk, a \code{Counter} of
+its terms. It also stores an \emph{inverted index} \code{term -> [chunk positions]}, so a
+search only scores chunks that share at least one word with the query, just like
+the index at the back of a book.
+
+\section{BM25, the ranking formula}
+For a query $Q$ with terms $t$ and a chunk $D$:
+\[
+\mathrm{score}(D,Q)=\sum_{t\in Q}\mathrm{idf}(t)\cdot
+\frac{f(t,D)\,(k_1+1)}{f(t,D)+k_1\left(1-b+b\,\dfrac{|D|}{\mathrm{avgdl}}\right)}
+\qquad
+\mathrm{idf}(t)=\ln\!\left(1+\frac{N-n_t+0.5}{n_t+0.5}\right)
+\]
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+$N$, $n_t$ & number of chunks, and chunks containing $t$ \\
+$f(t,D)$ & how often $t$ occurs in $D$ (term frequency) \\
+$|D|$, avgdl & length of $D$, and the average length (in terms) \\
+$k_1=1.5$ & saturation: the 5th repeat of a word adds much less than the 1st \\
+$b=0.75$ & length damping: the same match counts more in a short chunk \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{idea}[Three intuitions behind BM25]
+\textbf{Rare words are strong evidence} (idf): ``ceasefire'' tells you more than ``says''.
+\textbf{Repetition has diminishing returns} ($k_1$).
+\textbf{Short and focused beats long and rambling} ($b$).
+\end{idea}
+
+The page shows each result's score \emph{split by term} (\code{Hit.contributions}),
+and the \emph{Inspect the index} tab shows $n_t$ and idf for your query terms. Use them.
+
+\section{Citations and the extractive answer}
+Each \code{Hit} carries its chunk and the chunk carries the source metadata, so
+every passage is shown with a numbered citation \code{[n]} and a link. The ``Best
+passage'' is an \emph{extractive} answer: the top chunk, quoted verbatim. Later an
+LLM will write the answer instead, but the citations will come from exactly
+this list.
+
+\begin{gotcha}[Keyword search only matches words, not meaning]
+Search for ``climate summit'' and you may only match on ``summit'', because no
+article in the archive says ``climate''. Search for ``car'' and you will miss ``vehicle''.
+BM25 is fast, transparent and surprisingly strong, but it does not know
+synonyms. \textbf{Dense embeddings} address this: LSA in step 2, BERT later. Production systems often
+combine both (\emph{hybrid search}).
+\end{gotcha}
+
+\begin{tryit}
+\begin{enumerate}[nosep]
+  \item Set chunk size to 10 and then 120. Watch the chunk count and the top result change.
+  \item Turn off \emph{One result per article}. Why do some articles now appear twice?
+  \item Compare idf for ``trump'' and ``ceasefire'' in the Inspect tab. Which wins a tie, and why?
+  \item In \file{bm25.py}, set \code{b=0} and then \code{b=1}. Which articles move up?
+  \item Add ``says'' to \code{STOPWORDS} if it dominates. Rerun \file{tests/test\_archive\_search.py}.
+  \item From the terminal: \code{pipenv run python -m archive\_search "election"}.
+\end{enumerate}
+\end{tryit}
+
+\section{What comes next}\label{sec:ragnext}
+\begin{enumerate}[nosep]
+  \item \textbf{Embeddings}: LSA (step 2, Section~\ref{sec:rag2}), then \code{sentence-transformers}. Each chunk
+        becomes a vector, and similar meaning gives nearby vectors (cosine similarity).
+  \item \textbf{Vector store}: persist vectors in Chroma, and filter by publisher or date
+        (\emph{metadata filtering}).
+  \item \textbf{LangGraph}: \code{retrieve -> grade -> answer}, with a conditional edge to
+        ``I don't know'' or a rewritten query when nothing relevant is found.
+  \item \textbf{Generation}: replace the extractive answer node with an LLM that must
+        cite \code{[n]} for every claim.
+\end{enumerate}
+
+% =====================================================================
+\chapter{RAG step 2: sparse vs dense retrieval (LSA)}\label{sec:rag2}
+
+Step 1 showed the core limit of keyword search: it matches \emph{words}, not
+\emph{meaning}. Step 2 adds a second retriever that works with meaning, using
+only classic machine learning, and puts the two side by side.
+
+\section{One interface, many retrievers}
+\file{archive\_search/retriever.py} defines the contract:
+\begin{lstlisting}
+@dataclass(frozen=True)
+class Hit:
+    chunk: Chunk
+    score: float
+    contributions: dict[str, float]   # why it scored that
+
+class Retriever(Protocol):
+    name: str
+    chunks: list[Chunk]
+    def search(self, query, top_k=5, one_per_document=True) -> list[Hit]: ...
+\end{lstlisting}
+\code{BM25Index} and \code{LSAIndex} both satisfy it. A \code{Protocol} is
+\emph{structural typing}: no inheritance is needed, only the right attributes
+and methods (``if it quacks like a duck\dots''). The page, the CLI and a future
+LangGraph \code{retrieve} node only ever call \code{.search()}.
+
+\begin{idea}[The retriever is a swappable part]
+Ingestion and chunking are shared; only the ranking changes. When BERT
+embeddings arrive they become a third class with the same \code{.search()}, and
+nothing else in the project has to change. Production RAG systems are built
+around exactly this boundary.
+\end{idea}
+
+\section{Sparse vs dense vectors}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \textbf{Sparse (BM25, TF-IDF)} & \textbf{Dense (LSA, BERT)} \\
+\midrule
+Length & one slot per vocabulary word ($\approx$3{,}000) & $k$ numbers (here 100) \\
+Values & almost all zero & all used \\
+A slot means & ``contains word \emph{w}'' & a learned direction (``topic'') \\
+Matches & exact (normalised) words & related meaning \\
+Explainable & very: per-term scores & partly: per-topic shares \\
+No overlap with query & score 0, not returned & still gets a score \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Cosine similarity}
+Two texts are compared by the \emph{angle} between their vectors, not their length:
+\[
+\cos(\mathbf q,\mathbf d)=\frac{\mathbf q\cdot\mathbf d}{\lVert\mathbf q\rVert\,\lVert\mathbf d\rVert}
+=\sum_i \hat q_i\,\hat d_i
+\qquad\text{where }\hat{\mathbf v}=\mathbf v/\lVert\mathbf v\rVert
+\]
+1 means the same direction, 0 means unrelated (perpendicular). \file{lsa.py}
+normalises every chunk vector to unit length once, so at search time the cosine
+is a single matrix product, \code{self.vectors @ q}. The sum form also gives
+explainability for free: the term $\hat q_i\,\hat d_i$ is topic $i$'s share of the
+score. That is what the topic pills on each LSA result show.
+
+\section{LSA in three steps}
+\paragraph{1. TF-IDF.} Build the chunk $\times$ term matrix $X$. Each cell is
+\[
+\mathrm{tfidf}(t,d)=\bigl(1+\ln f(t,d)\bigr)\cdot\Bigl(\ln\frac{1+N}{1+n_t}+1\Bigr)
+\]
+(\code{sublinear\_tf=True} gives the $1+\ln f$; scikit-learn smooths the idf),
+and then each row is scaled to unit length. It uses the same \code{tokenize()} as BM25,
+so both retrievers see identical terms.
+
+\paragraph{2. Truncated SVD.} Factorise the matrix and keep only the $k$ strongest directions:
+\begin{center}
+\begin{tikzpicture}[font=\small]
+\draw[fill=embersoft,draw=ember] (0,0) rectangle (3.2,1.6) node[midway]{$X$};
+\node at (1.6,-0.3) {\scriptsize chunks $\times$ terms};
+\node at (3.65,0.8) {$\approx$};
+\draw[fill=violetsoft,draw=violet] (4.1,0) rectangle (4.7,1.6) node[midway]{$U_k$};
+\node at (4.4,-0.3) {\scriptsize chunks$\times k$};
+\draw[fill=violetsoft,draw=violet] (4.9,1.0) rectangle (5.5,1.6) node[midway]{$\Sigma_k$};
+\draw[fill=violetsoft,draw=violet] (5.7,1.0) rectangle (8.9,1.6) node[midway]{$V_k^{\top}$};
+\node at (7.3,0.7) {\scriptsize $k\times$ terms (\code{components\_})};
+\end{tikzpicture}
+\end{center}
+A row of $U_k\Sigma_k$ is the chunk's \textbf{embedding} (\code{svd.transform}).
+A row of $V_k^\top$ says how strongly each word loads on topic $i$. These
+are the \code{+ side} / \code{- side} lists in the Inspect tab.
+
+\paragraph{3. Search.} The query goes through the \emph{fitted} TF-IDF and SVD
+(\code{transform}, never \code{fit}). It is normalised, compared with every chunk by
+cosine, and kept if the score is at least the threshold.
+
+\begin{idea}[Why LSA can find synonyms]
+SVD squeezes $\approx$3{,}000 word dimensions into $k$. To lose as little as
+possible, it merges words that keep appearing \emph{in the same chunks}. If
+``warming'' and ``climate'' co-occur, they end up on the same axis, so a
+query with one lands near chunks with the other. The \emph{How LSA reads your
+query} pills show this directly: they are the query vector projected back
+onto words ($\mathbf q_k V_k^\top$).
+\end{idea}
+
+\begin{gotcha}[Dense retrievers always return something]
+Every chunk has \emph{some} cosine with the query, so without a threshold LSA
+returns $k$ results even for nonsense. That is why there is a
+\emph{minimum cosine similarity} slider. In the LangGraph step this becomes a
+proper \textbf{grade} node: ``are these results relevant enough, or should I say
+I don't know?''
+\end{gotcha}
+
+\begin{gotcha}[More LSA pitfalls]
+\begin{itemize}[nosep]
+  \item \textbf{Unknown words}: a query word that is not in the vocabulary has no vector. With
+        \code{min\_df=2}, a word must appear in at least two chunks to be kept.
+  \item \textbf{Fitted to this archive}: topics come from \emph{your} articles. New articles mean
+        the model has to be fitted again (the page does this when \file{news.db} changes).
+  \item \textbf{Bag of words}: ``dog bites man'' and ``man bites dog'' get the same vector.
+  \item \textbf{Sign is arbitrary}: an SVD axis can flip between runs; \code{random\_state=0} keeps it stable.
+  \item \textbf{Too few or too many topics}: with too few, everything blurs together; with too many, it is
+        back to matching exact words.
+\end{itemize}
+\end{gotcha}
+
+\section{What your archive taught us}
+On the real archive (141 articles, 338 chunks) LSA behaved exactly as the theory says:
+\begin{itemize}[nosep]
+  \item \textbf{``ceasefire'', 100 topics}: LSA also found \emph{``What we know about Ukraine's new
+        ballistic missile''}, which never says ``ceasefire''. That is meaning, not words.
+  \item \textbf{``ceasefire'', 20 topics}: a Ukraine frontline story, but also \emph{``Emily in Paris
+        could return''}. With too few topics, everything blurs together.
+  \item \textbf{``global warming''}: both methods matched only ``global''. The archive has no climate
+        coverage, so LSA had nothing to learn ``warming'' from.
+\end{itemize}
+
+\begin{tryit}
+\begin{enumerate}[nosep]
+  \item Set Topics to 5, then 200. When does LSA blur everything together, and when does it behave like keyword search?
+  \item In the LSA tab, raise the minimum similarity until a nonsense query (``purple giraffe'') returns nothing.
+  \item Inspect tab: find a topic whose + and - sides are clearly two different themes.
+  \item Terminal: \code{pipenv run python -m archive\_search "ceasefire" -m bm25 lsa -{}-topics 20}.
+  \item Write a fifth retriever, \code{RandomRetriever}, that returns random chunks, and add it to
+        \file{catalog.py}. If the page and the CLI pick it up with no other change, the interface works.
+\end{enumerate}
+\end{tryit}
+
+% =====================================================================
+\chapter{RAG step 3: neural embeddings (BERT and Sentence-BERT)}\label{sec:rag3}
+
+LSA learns meaning from \emph{your} 141 articles. Neural embedding models learn it
+from billions of sentences \emph{before} they ever see your data. This chapter
+adds two of them and shows why the \emph{same} architecture can be useless or
+excellent for search, depending on how it was trained.
+
+\section{Four retrievers, one catalog}
+\file{archive\_search/catalog.py} lists every retriever as a \code{RetrieverSpec}:
+its name, a short description, its strengths and weaknesses, and a \code{build}
+function. The page renders one tab and one info card per entry, and the CLI
+accepts \code{-m bm25 lsa bert sbert}.
+\begin{lstlisting}
+RetrieverSpec(key="sbert", name="Sentence-BERT", family="Dense - fine-tuned",
+              uses=(),            # settings that change the index
+              build=_sbert, min_score=0.2, ...)
+\end{lstlisting}
+\code{uses} lists which sidebar settings affect an index (BM25 uses the stemmer;
+LSA uses the stemmer and the number of topics; BERT uses neither). The page passes only
+those settings to its cache, so changing the stemmer does not re-embed the archive with BERT.
+
+\begin{center}
+\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+ & \textbf{BM25} & \textbf{LSA} & \textbf{BERT} & \textbf{Sentence-BERT} \\
+\midrule
+Vector & sparse & dense, $k$=100 & dense, 768 & dense, 384 \\
+Learns from & nothing & this archive & Wikipedia + books & + 1B sentence pairs \\
+Tokens & stemmed words & stemmed words & WordPiece & WordPiece \\
+Word order & no & no & yes & yes \\
+Trained for similarity & -- & no & \textbf{no} & \textbf{yes} \\
+Size & -- & -- & 110M params, 440 MB & 22M params, 90 MB \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{How a transformer turns text into one vector}
+\begin{center}
+\begin{tikzpicture}[
+  node distance=4mm,
+  s/.style={rectangle,rounded corners=3pt,draw=teal!70,fill=tealsoft,minimum height=9mm,
+            font=\small\bfseries,align=center,text width=22mm},
+  arr/.style={-{Stealth[length=2mm]},draw=muted}
+]
+\node[s] (t) {Text};
+\node[s,right=of t] (w) {WordPiece\\tokens};
+\node[s,right=of w] (b) {Transformer\\layers};
+\node[s,right=of b] (p) {Mean\\pooling};
+\node[s,right=of p,fill=embersoft,draw=ember] (v) {Unit\\vector};
+\foreach \a/\b in {t/w,w/b,b/p,p/v} \draw[arr] (\a) -- (\b);
+\node[below=1mm of w,font=\scriptsize\ttfamily,text width=26mm,align=center] {cease \#\#fire talks};
+\node[below=1mm of b,font=\scriptsize,text width=26mm,align=center] {one vector per token};
+\node[below=1mm of p,font=\scriptsize,text width=26mm,align=center] {average them};
+\end{tikzpicture}
+\end{center}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[WordPiece] BERT's own tokenizer. Common words stay whole; rare words are split into known
+        pieces (\code{ceasefire} $\rightarrow$ \code{cease}, \code{\#\#fire}). There is no stemming and no
+        stopword removal: ``not'' matters to a transformer. The Inspect tab shows this split.
+  \item[Transformer layers] Self-attention lets every token look at every other token, so ``bank'' in
+        ``river bank'' and ``bank loan'' gets different vectors. This is the \emph{context} that
+        bag-of-words models (BM25, LSA) cannot see.
+  \item[Mean pooling] Average the token vectors into one vector for the whole chunk. Normalising it
+        to unit length makes the dot product a cosine, exactly as in LSA.
+\end{description}
+
+\begin{lstlisting}
+model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+vectors = model.encode(texts, normalize_embeddings=True)   # (n_chunks, 384)
+scores = vectors @ model.encode([query], normalize_embeddings=True)[0]
+\end{lstlisting}
+\file{embeddings.py} wraps exactly this in \code{EmbeddingIndex}. Plain BERT goes
+through the same class: given \code{"bert-base-uncased"}, sentence-transformers adds
+a mean-pooling layer automatically.
+
+\section{Same architecture, different training}
+\begin{idea}[Training objective beats model size]
+Plain BERT (110M parameters) was trained to \emph{fill in masked words}. Nobody asked
+it to put similar sentences close together. Its averaged vectors all point roughly
+the same way: two random chunks of your archive have an average cosine of 0.73 (\emph{anisotropy}).
+Sentence-BERT MiniLM is \textbf{five times smaller}, but it was fine-tuned on
+$\approx$1 billion sentence pairs with a \textbf{contrastive} objective, and it wins easily.
+\end{idea}
+
+\paragraph{Contrastive learning in one picture.} Take a batch of pairs
+(question, its answer), (headline, its summary), \dots. For each pair, raise the
+cosine of the true partner and lower the cosine of every other text in the batch:
+\[
+\mathcal{L} = -\log \frac{e^{\cos(a_i,\,b_i)/\tau}}{\sum_j e^{\cos(a_i,\,b_j)/\tau}}
+\]
+After a billion of these updates, the vector space has the geometry we need:
+\emph{near means similar}.
+
+\paragraph{See it yourself.} The Inspect tab plots, for one query, the cosine against
+\emph{every} chunk for each dense model. Sentence-BERT spreads them out (a few high,
+most low). Plain BERT squeezes them into a narrow band, so tiny differences decide
+the ranking. The \emph{spread (max $-$ median)} column puts a number on it.
+Measured on your archive:
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \textbf{chunk vs chunk} & \textbf{``peace negotiations''} & \textbf{``purple giraffe''} \\
+ & average cosine & median / max & max \\
+\midrule
+BERT & 0.73 & 0.24 / 0.35 & \textbf{0.55} \\
+Sentence-BERT & 0.13 & 0.14 / 0.56 & 0.30 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent Read the last column again: plain BERT finds the \emph{nonsense} query more similar
+to your news than a real question. Its numbers measure ``looks like an English text of
+this length'', not ``means the same thing''. Sentence-BERT gives the real question the
+highest score and the nonsense one a low score, which is the behaviour a retriever needs.
+
+\begin{gotcha}[Thresholds are model-specific]
+A cosine of 0.5 is strong for Sentence-BERT, meaningless for plain BERT, and high for LSA.
+That is why each dense model has its \emph{own} minimum-similarity slider in its tab.
+Never reuse a threshold across models.
+\end{gotcha}
+
+\section{Embed once, search many times}
+Embedding 338 chunks with BERT takes a while on a CPU; embedding one query takes
+milliseconds. So chunk vectors are computed once and saved to
+\file{.cache/embeddings/<model>-<hash>.npy}. The hash covers the model name and every
+chunk's id and text, so new articles or new chunk settings produce a new file
+automatically. This is the core job of a \textbf{vector database}: store vectors, and
+find the nearest ones to a query vector quickly.
+
+\begin{gotcha}[Practical notes]
+\begin{itemize}[nosep]
+  \item \textbf{First run downloads models} into \file{\textasciitilde/.cache/huggingface}
+        (about 530 MB for both). Later runs work offline.
+  \item \textbf{Token limit}: MiniLM reads at most 256 WordPiece tokens and silently cuts the rest.
+        Chunking keeps every chunk well inside that limit.
+  \item \textbf{No explanation}: neural dimensions have no human meaning, so results show only
+        the cosine. That is the trade-off for better ranking.
+  \item \textbf{Exact names}: dense models can rank a rare name (a person, a place) lower than
+        BM25 does. That is why real systems use \emph{hybrid} search.
+\end{itemize}
+\end{gotcha}
+
+\section{Reading the All-models tab}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Which model found what] One row per article, one column per model, with its \code{\#rank}.
+        Rows found by every model come first: the strongest evidence.
+  \item[only \emph{Model}] Only this model found it. Often a sign of what the model is good
+        (or bad) at.
+  \item[found by meaning] The chunk shares \emph{no} stemmed word with the query. BM25
+        can never return these; the dense models can.
+\end{description}
+
+\begin{tryit}
+\begin{enumerate}[nosep]
+  \item Search ``peace negotiations''. Which models find the ceasefire stories that never say ``peace''?
+  \item Inspect tab: compare the score distributions of BERT and Sentence-BERT for the same query.
+  \item Search for a rare name from a headline. Does BM25 beat Sentence-BERT?
+  \item Lower BERT's threshold to $-0.2$. Is its top result still sensible? What about the fifth?
+  \item Terminal: \code{pipenv run python -m archive\_search "holiday celebrations" -m bm25 sbert}.
+  \item Add \code{BAAI/bge-small-en-v1.5} as a fifth model: one \code{RetrieverSpec} with
+        \code{EmbeddingIndex}. Is it better than MiniLM on your queries?
+\end{enumerate}
+\end{tryit}
+
+\section{Where this is heading}
+\begin{enumerate}[nosep]
+  \item \textbf{Hybrid search}: combine BM25 and Sentence-BERT ranks (reciprocal rank fusion).
+  \item \textbf{Vector store}: persist vectors in Chroma; filter by publisher or date.
+  \item \textbf{LangGraph}: \code{retrieve -> grade -> answer}, with a conditional edge when nothing is relevant.
+  \item \textbf{Generation}: an LLM writes the answer from the retrieved chunks and cites them as \code{[n]}.
+\end{enumerate}
+
+% =====================================================================
+\part{Building the app}
+
+\chapter{Streamlit: how the UI works}
+
+\section{The rerun model}
+Streamlit re-executes the \emph{whole script} from top to bottom on every
+interaction. Anything that must survive a rerun goes into
+\code{st.session\_state}, a per-browser-tab dictionary. The news page stores the
+compiled graph, its config and the latest state under \code{news.graph},
+\code{news.config} and \code{news.state}.
+
+\begin{idea}[Namespacing session state]
+Every module prefixes its keys with its registry key (\code{news.*}). With many
+modules in one app, this avoids two pages overwriting each other's data.
+\end{idea}
+
+\section{Multipage navigation}
+\file{app.py} builds the sidebar from the registry:
+\begin{lstlisting}
+for section, modules in sections().items():
+    navigation[section] = [st.Page(m.script, title=m.title, icon=m.icon,
+                                   url_path=m.key) for m in modules]
+st.navigation(navigation).run()
+\end{lstlisting}
+\code{st.Page} points at a script in \file{views/}; \code{st.navigation} renders
+the menu and runs whichever page is selected. Code in \file{app.py} runs
+\emph{before} every page, so global things (page config, CSS, logo) go there.
+
+\section{Design system}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[\file{.streamlit/config.toml}] Theme for native widgets: accent colour, radius,
+        and a separate \code{[theme.sidebar]} for the dark sidebar.
+  \item[\file{ui/styles.py}] CSS variables (\code{-{}-ink}, \code{-{}-ember}, \dots) and classes.
+        Change a colour here and it changes everywhere.
+  \item[\file{ui/components.py}] Python functions that emit HTML using those classes:
+        \code{hero}, \code{stat\_tiles}, \code{module\_card}, \code{article\_grid},
+        \code{steps}, \code{graph\_diagram}, \dots
+\end{description}
+
+\begin{gotcha}[HTML inside \texttt{st.markdown}]
+\begin{itemize}[nosep]
+  \item Always \code{html.escape} data (the \code{esc} helper). Feed titles can contain \code{<} or quotes.
+  \item Markdown treats lines indented by four spaces as code, and blank lines end an HTML block.
+        Build HTML as compact strings, as \file{components.py} does.
+  \item One big HTML grid is much faster than hundreds of \code{st.container} widgets.
+\end{itemize}
+\end{gotcha}
+
+\section{Caching}
+\code{@st.cache\_resource} keeps one object for the whole server (used for the
+graph drawn on the \emph{How it works} tab). \code{@st.cache\_data} caches
+serialisable return values such as DataFrames. Do \emph{not} cache the graph
+that holds a user's run; that belongs in \code{session\_state}.
+
+\section{Testing}
+\file{tests/smoke\_test.py} uses \code{streamlit.testing.v1.AppTest} to execute
+every registered page without a browser:
+\begin{lstlisting}[language=bash]
+pipenv run python tests/smoke_test.py
+\end{lstlisting}
+
+% =====================================================================
+\chapter{Adding a new module}\label{sec:newmodule}
+\begin{enumerate}
+  \item Put the logic in its own package, e.g. \file{chat\_agent/} with
+        \file{state.py}, \file{nodes.py}, \file{graph\_builder.py}.
+  \item Copy \file{views/\_template.py} to \file{views/chat\_agent.py} and build the page
+        with components from \file{ui/components.py}.
+  \item Register it in \file{ui/registry.py}:
+\begin{lstlisting}
+Module(key="chat", title="Local Chat", emoji="(any emoji)",
+       icon=":material/chat:", script="views/chat_agent.py",
+       summary="Chat with a local Ollama model.", section="Labs",
+       status="beta", tags=("Ollama", "Memory"))
+\end{lstlisting}
+  \item Run \code{tests/smoke\_test.py}; the new page is picked up automatically.
+  \item Add a section to this handbook and rebuild the PDF.
+\end{enumerate}
+
+% =====================================================================
+\part{Toward LLM agents}
+
+\chapter{Agents and structured output (\texttt{agent/runner.py})}
+\begin{lstlisting}
+class ResearchResponse(BaseModel):
+    topic: str
+    summary: str
+    sources: list[str]
+    tools_used: list[str]
+
+agent = create_agent(model=llm, tools=[], system_prompt="...",
+                     response_format=ResearchResponse)
+result = agent.invoke({"messages": [{"role": "user", "content": "..."}]})
+result["structured_response"]   # a validated ResearchResponse
+\end{lstlisting}
+\code{create\_agent} (LangChain v1) builds a prebuilt LangGraph agent loop:
+model $\rightarrow$ tool calls $\rightarrow$ model, until the model answers. With
+\code{response\_format} the final answer is validated against a Pydantic model,
+so the UI can render fields rather than parse free text.
+
+\begin{gotcha}
+\code{runner.py} executes at import time. Wrap the invoke in a function or under
+\code{if \_\_name\_\_ == "\_\_main\_\_":} before importing it from a Streamlit page.
+\end{gotcha}
+
+% =====================================================================
+\chapter{Roadmap: local LLMs with Ollama}
+\begin{enumerate}
+  \item \textbf{Install}: \code{ollama pull llama3.2} and
+        \code{pipenv install langchain-ollama}.
+  \item \textbf{One-node chat graph}:
+\begin{lstlisting}
+from langchain_ollama import ChatOllama
+from langgraph.graph import StateGraph, MessagesState, START, END
+
+llm = ChatOllama(model="llama3.2", temperature=0)
+
+def chat(state: MessagesState):
+    return {"messages": [llm.invoke(state["messages"])]}
+
+builder = StateGraph(MessagesState)
+builder.add_node("chat", chat)
+builder.add_edge(START, "chat")
+builder.add_edge("chat", END)
+graph = builder.compile(checkpointer=InMemorySaver())
+\end{lstlisting}
+  \item \textbf{Memory}: reuse one \code{thread\_id} per Streamlit session;
+        \code{MessagesState} appends messages through its reducer.
+  \item \textbf{Tools}: \code{llm.bind\_tools([...])}, a \code{ToolNode}, and the
+        prebuilt \code{tools\_condition} router.
+  \item \textbf{Streaming}: \code{graph.stream(..., stream\_mode="messages")} into
+        \code{st.write\_stream}.
+  \item \textbf{Swap providers}: keep the model behind one factory function so a
+        setting chooses Ollama or a hosted model.
+\end{enumerate}
+
+% =====================================================================
+\appendix
+
+\chapter{Glossary}
+\begin{tabular}{@{}p{3.4cm}p{11.6cm}@{}}
+\toprule
+State & Shared dict that flows through the graph. \\
+Node & Function \code{state -> partial update}. \\
+Edge & Fixed transition between nodes. \\
+Conditional edge & Router function picks the next node from the state. \\
+Reducer & Rule for merging a node's update into a key (e.g.\ append). \\
+Checkpointer & Saves state after each step; enables memory and resume. \\
+Thread id & Identifies one conversation/run in the checkpointer. \\
+Interrupt & Pause the graph and hand a payload to a human. \\
+Command(resume=) & Continue an interrupted thread with the human's answer. \\
+Session state & Streamlit's per-tab storage that survives reruns. \\
+Registry & \file{ui/registry.py}: the list that drives navigation and cards. \\
+RAG & Retrieve relevant passages, then generate an answer grounded in them. \\
+Chunk & A small passage of a document; the unit that gets indexed and retrieved. \\
+idf & Inverse document frequency: rare terms get a higher weight. \\
+BM25 & Keyword ranking formula combining idf, term-frequency saturation and length damping. \\
+Embedding & A vector representing meaning; similar texts give nearby vectors. \\
+Sparse / dense & One slot per word, mostly zeros / a few hundred numbers, all used. \\
+Cosine similarity & Angle between two vectors; 1 = same direction, 0 = unrelated. \\
+LSA & TF-IDF matrix factorised by SVD into $k$ topics; classic-ML embeddings. \\
+Retriever & Anything with \code{.search(query, top\_k) -> list[Hit]}; the swappable part of RAG. \\
+Stemming & Chopping suffixes so word forms share one term (Porter, Snowball, Lancaster). \\
+Lemmatisation & Mapping a word to its dictionary form using a vocabulary. \\
+WordPiece & BERT's sub-word tokenizer: rare words are split into known pieces. \\
+Mean pooling & Averaging token vectors into one vector for a whole text. \\
+Contrastive learning & Training that pulls matching pairs together and pushes others apart. \\
+Anisotropy & All vectors pointing roughly the same way; why plain BERT's cosines bunch up. \\
+\bottomrule
+\end{tabular}
+
+\end{document}
