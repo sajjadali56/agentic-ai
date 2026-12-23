@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import requests
+from langgraph.types import interrupt
 
 from learn_langgraph.rss_parser import parse_feed
 from learn_langgraph.sources import NEWS_SOURCES, get_source
@@ -56,13 +57,45 @@ def parse_feed_node(state: NewsState) -> NewsState:
 
 
 def resolve_issues(state: NewsState) -> NewsState:
-    index = state["source_index"] + 1
-    stage = "next" if index < len(NEWS_SOURCES) else "finish"
+    source = get_source(state["source_index"])
+    decision = interrupt(
+        {
+            "type": "source_issue",
+            "source": source["name"],
+            "issues": state.get("issues", []),
+            "question": "Choose retry, skip, or stop.",
+        }
+    )
+
+    if decision == "retry":
+        return {
+            "source_index": state["source_index"],
+            "stage": "next",
+            "issues": [],
+            "history": [*state.get("history", []), f"human chose retry for {source['name']}"],
+        }
+
+    if decision == "skip":
+        index = state["source_index"] + 1
+        stage = "next" if index < len(NEWS_SOURCES) else "finish"
+        return {
+            "source_index": index,
+            "stage": stage,
+            "issues": [],
+            "history": [*state.get("history", []), f"human chose skip for {source['name']}"],
+        }
+
+    if decision == "stop":
+        return {
+            "stage": "finish",
+            "issues": [],
+            "history": [*state.get("history", []), f"human chose stop at {source['name']}"],
+        }
+
     return {
-        "source_index": index,
-        "stage": stage,
+        "stage": "finish",
         "issues": [],
-        "history": [*state.get("history", []), "resolved source issue"],
+        "history": [*state.get("history", []), "unknown human choice; stopped safely"],
     }
 
 

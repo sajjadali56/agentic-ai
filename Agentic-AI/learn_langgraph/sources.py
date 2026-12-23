@@ -8,6 +8,14 @@ NEWS_SOURCES = [
         "url": "https://www.theguardian.com/world/rss",
     },
     {
+        "name": "Democracy Now",
+        "url": "https://www.democracynow.org/democracynow.rss",
+    },
+    {
+        "name": "Reuters",
+        "url": "https://www.reutersagency.com/feed/?best-topics=world"
+    },
+    {
         "name": "NPR",
         "url": "https://feeds.npr.org/1001/rss.xml",
     },

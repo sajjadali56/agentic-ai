@@ -1,5 +1,6 @@
 from typing import Literal
 
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
 from learn_langgraph.nodes import (
@@ -54,4 +55,4 @@ def build_news_graph():
     builder.add_conditional_edges("previous_source", route_after_navigation)
     builder.add_edge("finish", END)
 
-    return builder.compile()
+    return builder.compile(checkpointer=InMemorySaver())
