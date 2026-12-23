@@ -155,6 +155,24 @@ section[data-testid="stSidebar"] .stRadio label p {{ color: #e9eaee !important; 
 }}
 .article a.read:hover {{ border-bottom-color: var(--ember); }}
 
+/* ---------- Search results ---------- */
+.result-list {{ display:grid; gap: 14px; }}
+.article.result .tags {{ display:flex; flex-wrap:wrap; gap:6px; margin: 0 0 12px; }}
+.cite {{ font: 700 13px var(--mono); color: var(--violet); margin-right: 8px; }}
+.meta .cite + .pill {{ margin-right:auto; }}
+mark {{ background: #ffe3b8; color: var(--ink); padding: 0 2px; border-radius: 3px; }}
+.score {{ display:flex; align-items:center; gap:10px; margin: 0 0 10px; }}
+.score .bar {{ flex:1; height:6px; border-radius:999px; background:#efece5; overflow:hidden; }}
+.score .bar span {{ display:block; height:100%; border-radius:999px;
+  background: linear-gradient(90deg, var(--violet), var(--ember)); }}
+.score b {{ font: 600 12px var(--mono); color: var(--ink-2); min-width: 42px; text-align:right; }}
+blockquote.answer {{
+  margin: 0 0 8px; padding: 20px 24px; border-radius: var(--radius); background: var(--card);
+  border: 1px solid var(--line); border-left: 4px solid var(--violet); box-shadow: var(--shadow);
+  font: 500 18px/1.55 var(--display); color: var(--ink);
+}}
+blockquote.answer footer {{ font: 500 12.5px var(--mono); color: var(--muted); margin-top: 10px; }}
+
 /* ---------- Empty / roadmap ---------- */
 .empty {{
   text-align:center; padding: 56px 24px; border: 1.5px dashed #d8d3c7; border-radius: 20px;

@@ -9,6 +9,7 @@ Rules of thumb:
 """
 
 import html
+import re
 from collections.abc import Iterable, Mapping
 
 import streamlit as st
@@ -103,6 +104,45 @@ def article_grid(rows: Iterable[Mapping], lead_first: bool = True, summary_chars
             "</article>"
         )
     _render(f'<div class="article-grid">{"".join(cards)}</div>')
+
+
+def highlight(text: str, terms: set[str], normalise) -> str:
+    """Escape ``text`` and wrap words whose normalised form is in ``terms`` in <mark>."""
+    pieces = re.split(r"([A-Za-z0-9']+)", text)
+    out = []
+    for piece in pieces:
+        if piece and normalise(piece.casefold()) in terms:
+            out.append(f"<mark>{esc(piece)}</mark>")
+        else:
+            out.append(esc(piece))
+    return "".join(out)
+
+
+def search_results(hits: Iterable[dict]) -> None:
+    """Ranked, cited result cards. Each hit dict: number, score, max_score,
+    title, source, published, link, chunk_label, body_html (already escaped), terms."""
+    cards = []
+    for hit in hits:
+        width = 100 * hit["score"] / (hit["max_score"] or 1)
+        terms = "".join(pill(f"{t} +{s:.2f}", "tag") for t, s in hit["terms"].items())
+        cards.append(
+            '<article class="article result">'
+            f'<div class="meta"><span class="cite">[{hit["number"]}]</span>{pill(hit["source"])}'
+            f'<span class="date">{esc(hit["chunk_label"])}</span></div>'
+            f'<h4>{esc(hit["title"])}</h4>'
+            f'<p class="summary">{hit["body_html"]}</p>'
+            f'<div class="score"><div class="bar"><span style="width:{width:.0f}%"></span></div>'
+            f'<b>{hit["score"]:.2f}</b></div>'
+            f'<div class="tags">{terms}</div>'
+            f'<a class="read" href="{esc(hit["link"])}" target="_blank" rel="noopener">Open source →</a>'
+            "</article>"
+        )
+    _render(f'<div class="result-list">{"".join(cards)}</div>')
+
+
+def quote(body_html: str, citation: str) -> None:
+    """Highlighted passage with a citation footer. ``body_html`` must already be escaped."""
+    _render(f'<blockquote class="answer">{body_html}<footer>{esc(citation)}</footer></blockquote>')
 
 
 def timeline(items: Iterable[str]) -> None:

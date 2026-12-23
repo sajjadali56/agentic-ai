@@ -79,16 +79,20 @@ Agentic-AI/
   views/
     home.py              overview page, generated from the registry
     news.py              News Briefing page
+    archive.py           Ask the Archive page (RAG retrieval)
     llm_lab.py           placeholder for the Ollama work
     _template.py         copy this to start a new module
   news_briefing/         LangGraph RSS workflow (no Streamlit code here)
     state.py  sources.py  nodes.py  graph_builder.py
     rss_parser.py  storage.py  graph.py (CLI runner)
+  archive_search/        RAG retrieval from scratch (no LLM)
+    documents.py  chunking.py  text.py  bm25.py  __main__.py (CLI)
   agent/runner.py        create_agent + structured output experiment
   basics/                first Ollama experiments
   assets/                logo and icon (SVG)
   .streamlit/config.toml Streamlit theme
   tests/smoke_test.py    renders every page headlessly
+  tests/test_archive_search.py  unit tests for chunking and BM25
   docs/learning/         this handbook
 \end{lstlisting}
 
@@ -261,6 +265,157 @@ Also: the same \code{thread\_id} must be used for the resume call.
 \end{tryit}
 
 % =====================================================================
+\section{RAG step 1: Ask the Archive (retrieval only)}\label{sec:rag1}
+
+\subsection{What RAG is, and what it is not}
+\textbf{Retrieval-Augmented Generation} answers a question in two halves:
+\begin{enumerate}[nosep]
+  \item \textbf{Retrieve}: search your own documents for the passages most relevant to the question.
+  \item \textbf{Generate}: paste those passages into the prompt and let an LLM write the answer,
+        citing them.
+\end{enumerate}
+The model's weights never change. That is the difference from
+\textbf{fine-tuning}, which retrains the model on your data.
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & \textbf{Fine-tuning} & \textbf{RAG} \\
+\midrule
+Model weights & changed by training & untouched \\
+Knowledge lives in & the model & a document store \\
+Adding new facts & retrain & add a document \\
+Can cite sources & no & yes \\
+Analogy & study before the exam & open-book exam \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{idea}[The retrieval half needs no LLM]
+Ingestion, chunking, indexing and ranking are ordinary code. This module builds
+all of it by hand. Generation is a single node added at the very end
+(Section~\ref{sec:ragnext}).
+\end{idea}
+
+\subsection{The pipeline, file by file}
+\begin{center}
+\begin{tikzpicture}[
+  node distance=5mm,
+  stage/.style={rectangle,rounded corners=3pt,draw=violet!60,fill=violetsoft,
+                minimum height=9mm,minimum width=21mm,font=\small\bfseries,align=center},
+  arr/.style={-{Stealth[length=2mm]},draw=muted}
+]
+\node[stage] (ing) {Ingest};
+\node[stage,right=of ing] (chk) {Chunk};
+\node[stage,right=of chk] (tok) {Tokenize};
+\node[stage,right=of tok] (idx) {Index};
+\node[stage,right=of idx,fill=embersoft,draw=ember] (rank) {Rank\\+ cite};
+\foreach \a/\b in {ing/chk,chk/tok,tok/idx,idx/rank} \draw[arr] (\a) -- (\b);
+\node[below=1mm of ing,font=\scriptsize\ttfamily] {documents.py};
+\node[below=1mm of chk,font=\scriptsize\ttfamily] {chunking.py};
+\node[below=1mm of tok,font=\scriptsize\ttfamily] {text.py};
+\node[below=1mm of idx,font=\scriptsize\ttfamily] {bm25.py};
+\node[below=1mm of rank,font=\scriptsize\ttfamily] {views/archive.py};
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Ingest.} \code{load\_news\_documents} turns each \file{news.db} row into a
+\code{Document(doc\_id, text, metadata)}. The \emph{metadata} (title, source, link,
+date) is what later makes citations possible, so it is copied onto every chunk.
+
+\paragraph{Chunk.} \code{split\_words(text, size, overlap)} slides a window of
+\code{size} words forward by \code{size - overlap} words:
+\begin{lstlisting}
+split_words("0 1 2 3 4 5 6 7 8 9", size=4, overlap=1)
+# ['0 1 2 3', '3 4 5 6', '6 7 8 9']   <- '3' and '6' appear twice
+\end{lstlisting}
+\begin{itemize}[nosep]
+  \item \textbf{Too large}: one chunk covers several topics, so the score is diluted and you send
+        an LLM lots of irrelevant text.
+  \item \textbf{Too small}: a chunk loses its context (``he said it would rise'': who? what?).
+  \item \textbf{Overlap}: protects sentences that cross a boundary, at the cost of some duplication.
+\end{itemize}
+Real systems often split on sentences, paragraphs or Markdown headings instead of
+raw word counts. The idea is the same.
+
+\paragraph{Tokenize.} \code{tokenize()} lowercases, keeps word characters, drops
+\emph{stopwords} (``the'', ``and'') and folds simple plurals (\code{elections}
+$\rightarrow$ \code{election}). \textbf{The query goes through the same function};
+otherwise the two sides would never match.
+
+\paragraph{Index.} \code{BM25Index} stores, for every chunk, a \code{Counter} of
+its terms. It also stores an \emph{inverted index} \code{term -> [chunk positions]}, so a
+search only scores chunks that share at least one word with the query, just like
+the index at the back of a book.
+
+\subsection{BM25, the ranking formula}
+For a query $Q$ with terms $t$ and a chunk $D$:
+\[
+\mathrm{score}(D,Q)=\sum_{t\in Q}\mathrm{idf}(t)\cdot
+\frac{f(t,D)\,(k_1+1)}{f(t,D)+k_1\left(1-b+b\,\dfrac{|D|}{\mathrm{avgdl}}\right)}
+\qquad
+\mathrm{idf}(t)=\ln\!\left(1+\frac{N-n_t+0.5}{n_t+0.5}\right)
+\]
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+$N$, $n_t$ & number of chunks, and chunks containing $t$ \\
+$f(t,D)$ & how often $t$ occurs in $D$ (term frequency) \\
+$|D|$, avgdl & length of $D$, and the average length (in terms) \\
+$k_1=1.5$ & saturation: the 5th repeat of a word adds much less than the 1st \\
+$b=0.75$ & length damping: the same match counts more in a short chunk \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{idea}[Three intuitions behind BM25]
+\textbf{Rare words are strong evidence} (idf): ``ceasefire'' tells you more than ``says''.
+\textbf{Repetition has diminishing returns} ($k_1$).
+\textbf{Short and focused beats long and rambling} ($b$).
+\end{idea}
+
+The page shows each result's score \emph{split by term} (\code{Hit.contributions}),
+and the \emph{Inspect the index} tab shows $n_t$ and idf for your query terms. Use them.
+
+\subsection{Citations and the extractive answer}
+Each \code{Hit} carries its chunk and the chunk carries the source metadata, so
+every passage is shown with a numbered citation \code{[n]} and a link. The ``Best
+passage'' is an \emph{extractive} answer: the top chunk, quoted verbatim. Later an
+LLM will write the answer instead, but the citations will come from exactly
+this list.
+
+\begin{gotcha}[Keyword search only matches words, not meaning]
+Search for ``climate summit'' and you may only match on ``summit'', because no
+article in the archive says ``climate''. Search for ``car'' and you will miss ``vehicle''.
+BM25 is fast, transparent and surprisingly strong, but it does not know
+synonyms. \textbf{Embeddings} (step 2) fix this. Production systems often
+combine both (\emph{hybrid search}).
+\end{gotcha}
+
+\begin{tryit}
+\begin{enumerate}[nosep]
+  \item Set chunk size to 10 and then 120. Watch the chunk count and the top result change.
+  \item Turn off \emph{One result per article}. Why do some articles now appear twice?
+  \item Compare idf for ``trump'' and ``ceasefire'' in the Inspect tab. Which wins a tie, and why?
+  \item In \file{bm25.py}, set \code{b=0} and then \code{b=1}. Which articles move up?
+  \item Add ``says'' to \code{STOPWORDS} if it dominates. Rerun \file{tests/test\_archive\_search.py}.
+  \item From the terminal: \code{pipenv run python -m archive\_search "election"}.
+\end{enumerate}
+\end{tryit}
+
+\subsection{What comes next}\label{sec:ragnext}
+\begin{enumerate}[nosep]
+  \item \textbf{Embeddings}: \code{sentence-transformers} (small, free, CPU). Each chunk
+        becomes a vector, and similar meaning gives nearby vectors (cosine similarity).
+  \item \textbf{Vector store}: persist vectors in Chroma, and filter by publisher or date
+        (\emph{metadata filtering}).
+  \item \textbf{LangGraph}: \code{retrieve -> grade -> answer}, with a conditional edge to
+        ``I don't know'' or a rewritten query when nothing relevant is found.
+  \item \textbf{Generation}: replace the extractive answer node with an LLM that must
+        cite \code{[n]} for every claim.
+\end{enumerate}
+
+% =====================================================================
 \section{Streamlit: how the UI works}
 
 \subsection{The rerun model}
@@ -408,6 +563,11 @@ Interrupt & Pause the graph and hand a payload to a human. \\
 Command(resume=) & Continue an interrupted thread with the human's answer. \\
 Session state & Streamlit's per-tab storage that survives reruns. \\
 Registry & \file{ui/registry.py}: the list that drives navigation and cards. \\
+RAG & Retrieve relevant passages, then generate an answer grounded in them. \\
+Chunk & A small passage of a document; the unit that gets indexed and retrieved. \\
+idf & Inverse document frequency: rare terms get a higher weight. \\
+BM25 & Keyword ranking formula combining idf, term-frequency saturation and length damping. \\
+Embedding & A vector representing meaning; similar texts give nearby vectors. \\
 \bottomrule
 \end{tabular}
 

@@ -10,6 +10,8 @@ pipenv install                          # deps from Pipfile (Python 3.11)
 pipenv run streamlit run app.py         # the hub UI
 pipenv run python -m news_briefing.graph   # news graph in the terminal
 pipenv run python tests/smoke_test.py   # render every registered page headlessly
+pipenv run python tests/test_archive_search.py   # retrieval unit tests + page query test
+pipenv run python -m archive_search "query"      # search the archive in the terminal
 cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook (MiKTeX)
 ```
 
@@ -21,6 +23,7 @@ cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook
 - `ui/components.py`: HTML building blocks (`hero`, `stat_tiles`, `module_card`, `article_grid`, `steps`, `callout`, `graph_diagram`, ...).
 - `views/`: one script per page. `views/_template.py` is the starter for new modules.
 - `news_briefing/`: LangGraph package (state, nodes, routers, builder, RSS parser, SQLite storage). No Streamlit imports here.
+- `archive_search/`: RAG retrieval from scratch (documents -> chunking -> text/tokenize -> bm25). No LLM; reads `news.db`.
 - `agent/`, `basics/`: early LangChain / Ollama experiments.
 - `docs/learning/handbook.tex`: LaTeX learning notes for every component; `handbook.pdf` is the built copy.
 

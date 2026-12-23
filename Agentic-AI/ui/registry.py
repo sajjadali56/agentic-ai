@@ -41,6 +41,20 @@ MODULES: list[Module] = [
         tags=("LangGraph", "Human-in-the-loop", "SQLite", "RSS"),
     ),
     Module(
+        key="archive",
+        title="Ask the Archive",
+        emoji="🔎",
+        icon=":material/manage_search:",
+        script="views/archive.py",
+        summary=(
+            "The retrieval half of RAG, built from scratch: chunk the news archive, rank "
+            "passages with a hand-written BM25 index, and cite every answer. No AI model needed."
+        ),
+        section="Projects",
+        status="beta",
+        tags=("RAG", "Chunking", "BM25", "Citations"),
+    ),
+    Module(
         key="llm-lab",
         title="LLM Lab",
         emoji="🧪",
