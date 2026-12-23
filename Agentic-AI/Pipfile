@@ -13,6 +13,7 @@ langchain-anthropic = "*"
 python-dotenv = "*"
 pydantic = "*"
 langchain-openai = "*"
+requests = "*"
 
 [dev-packages]
 
