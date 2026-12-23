@@ -1,7 +1,7 @@
 """Entry point for the multi-source LangGraph news scraping example.
 
 Run from the project directory:
-    python -m learn_langgraph.graph
+    python -m news_briefing.graph
 
 RSS/Atom is used instead of scraping complete news pages. Publishers expose
 these feeds as a structured, lower-friction source format.
@@ -9,7 +9,7 @@ these feeds as a structured, lower-friction source format.
 
 from langgraph.types import Command
 
-from learn_langgraph.graph_builder import build_news_graph
+from news_briefing.graph_builder import build_news_graph
 
 
 def resume_from_interrupt(graph, config, state) -> None:

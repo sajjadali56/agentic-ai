@@ -3,10 +3,10 @@ from pathlib import Path
 import requests
 from langgraph.types import interrupt
 
-from learn_langgraph.rss_parser import parse_feed
-from learn_langgraph.sources import NEWS_SOURCES, get_source
-from learn_langgraph.state import NewsState
-from learn_langgraph.storage import export_csv, init_database, save_articles
+from news_briefing.rss_parser import parse_feed
+from news_briefing.sources import NEWS_SOURCES, get_source
+from news_briefing.state import NewsState
+from news_briefing.storage import export_csv, init_database, save_articles
 
 
 DATABASE_PATH = Path(__file__).resolve().parent / "news.db"

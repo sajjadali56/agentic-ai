@@ -3,7 +3,7 @@
 ## Langgraph Demo Practice
 
 ```sh
-python -m learn_langgraph.graph
+python -m news_briefing.graph
 
-pipenv run streamlit run learn_langgraph/app.py
+pipenv run streamlit run app.py
 ```

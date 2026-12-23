@@ -3,7 +3,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from learn_langgraph.state import Article
+from news_briefing.state import Article
 
 
 def init_database(database_path: Path) -> None:

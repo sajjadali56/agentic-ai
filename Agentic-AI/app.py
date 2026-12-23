@@ -1,8 +1,4 @@
-"""Streamlit dashboard for the LangGraph news example.
-
-Run from the project directory:
-    python -m streamlit run learn_langgraph/app.py
-"""
+"""Streamlit entry point for the News Briefing application."""
 
 import uuid
 
@@ -10,66 +6,34 @@ import pandas as pd
 import streamlit as st
 from langgraph.types import Command
 
-from learn_langgraph.graph_builder import build_news_graph
-from learn_langgraph.nodes import DATABASE_PATH
-from learn_langgraph.storage import read_articles
+from news_briefing.graph_builder import build_news_graph
+from news_briefing.nodes import DATABASE_PATH
+from news_briefing.storage import read_articles
+from ui.components import article_card, brand_header
+from ui.styles import apply_styles
 
 
-st.set_page_config(
-    page_title="News Feed Explorer",
-    page_icon="N",
-    layout="wide",
-)
-
-st.markdown(
-    """
-    <style>
-      .block-container { padding-top: 2rem; }
-      [data-testid="stMetric"] {
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
-          border-radius: 14px;
-          padding: 16px;
-      }
-      .issue-box {
-          background: #fff7ed;
-          border: 1px solid #fed7aa;
-          border-radius: 12px;
-          padding: 14px;
-      }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+st.set_page_config(page_title="The Daily Graph", page_icon="📰", layout="wide")
+apply_styles()
 
 
 def initial_state() -> dict:
-    return {
-        "source_index": 0,
-        "stage": "next",
-        "articles": [],
-        "issues": [],
-        "history": [],
-    }
+    return {"source_index": 0, "stage": "next", "articles": [], "issues": [], "history": []}
 
 
-def get_interrupt(state: dict):
+def interrupt_payload(state: dict):
     interrupts = state.get("__interrupt__", [])
     return interrupts[0].value if interrupts else None
 
 
-st.title("News Feed Explorer")
-st.caption("LangGraph + RSS feeds + SQLite")
+brand_header()
 
-left, right = st.columns([1, 3])
-
-with left:
-    st.subheader("Run")
-    st.write("Fetch BBC News, The Guardian, and NPR.")
-    if st.button("Run graph", type="primary", use_container_width=True):
+with st.sidebar:
+    st.header("Control room")
+    st.caption("Collect feeds and store unique articles.")
+    if st.button("Refresh all sources", type="primary", use_container_width=True):
         graph = build_news_graph()
-        thread_id = f"streamlit-{uuid.uuid4()}"
-        config = {"configurable": {"thread_id": thread_id}}
+        config = {"configurable": {"thread_id": f"streamlit-{uuid.uuid4()}"}}
         state = graph.invoke(initial_state(), config)
         st.session_state.graph = graph
         st.session_state.config = config
@@ -78,74 +42,57 @@ with left:
 
     if "graph" in st.session_state:
         state = st.session_state.state
-        payload = get_interrupt(state)
+        payload = interrupt_payload(state)
         if payload:
-            st.markdown('<div class="issue-box">', unsafe_allow_html=True)
-            st.markdown("**Human decision required**")
-            st.write(f"Source: **{payload.get('source')}**")
+            st.markdown('<div class="issue-panel"><strong>Human decision required</strong>', unsafe_allow_html=True)
+            st.write(f"**Source:** {payload.get('source')}")
             st.write(payload.get("issues"))
             st.markdown("</div>", unsafe_allow_html=True)
-
-            decision = st.radio(
-                "What should happen?",
-                ["retry", "skip", "stop"],
-                horizontal=False,
-            )
+            decision = st.radio("Choose recovery", ["retry", "skip", "stop"], horizontal=True)
             if st.button("Resume graph", use_container_width=True):
-                resumed = st.session_state.graph.invoke(
-                    Command(resume=decision),
-                    st.session_state.config,
-                )
-                st.session_state.state = resumed
+                state = st.session_state.graph.invoke(Command(resume=decision), st.session_state.config)
+                st.session_state.state = state
                 st.rerun()
-
         history = state.get("history", [])
         if history:
-            st.subheader("Run history")
-            for item in reversed(history[-8:]):
-                st.write(f"• {item}")
+            st.subheader("Recent activity")
+            for item in reversed(history[-7:]):
+                st.caption(f"• {item}")
 
-with right:
-    rows = read_articles(DATABASE_PATH)
-    dataframe = pd.DataFrame(rows)
+rows = read_articles(DATABASE_PATH)
+dataframe = pd.DataFrame(rows, columns=["id", "source", "title", "link", "published", "summary", "fetched_at"])
+if dataframe.empty:
+    st.info("No articles have been collected yet. Refresh all sources to begin.")
+    st.stop()
 
-    if dataframe.empty:
-        st.info("Run the graph to collect articles.")
-    else:
-        source_filter = st.multiselect(
-            "Filter sources",
-            sorted(dataframe["source"].unique()),
-            default=sorted(dataframe["source"].unique()),
-        )
-        filtered = dataframe[dataframe["source"].isin(source_filter)].copy()
+for column in ("published", "summary", "title"):
+    dataframe[column] = dataframe[column].fillna("")
 
-        metric1, metric2, metric3 = st.columns(3)
-        metric1.metric("Articles", len(filtered))
-        metric2.metric("Sources", filtered["source"].nunique())
-        metric3.metric("Stored in SQLite", len(dataframe))
+search = st.text_input("Search headlines or summaries", placeholder="Try: election, economy, climate")
+if search:
+    needle = search.casefold()
+    dataframe = dataframe[
+        dataframe["title"].str.casefold().str.contains(needle)
+        | dataframe["summary"].str.casefold().str.contains(needle)
+    ]
 
-        search = st.text_input("Search title or summary")
-        if search:
-            needle = search.casefold()
-            filtered = filtered[
-                filtered["title"].fillna("").str.casefold().str.contains(needle)
-                | filtered["summary"].fillna("").str.casefold().str.contains(needle)
-            ]
+m1, m2, m3, m4 = st.columns(4)
+m1.metric("Stories", len(dataframe))
+m2.metric("Publishers", dataframe["source"].nunique())
+m3.metric("Latest update", dataframe["fetched_at"].max()[:16] if len(dataframe) else "—")
+m4.metric("Saved locally", len(read_articles(DATABASE_PATH)))
 
-        st.subheader("Articles")
-        st.dataframe(
-            filtered[
-                ["source", "title", "published", "summary", "link", "fetched_at"]
-            ].sort_values(["source", "fetched_at"], ascending=[True, False]),
-            column_config={
-                "source": st.column_config.TextColumn("Source", width="small"),
-                "title": st.column_config.TextColumn("Title", width="large"),
-                "published": st.column_config.TextColumn("Published", width="medium"),
-                "summary": st.column_config.TextColumn("Summary", width="large"),
-                "link": st.column_config.LinkColumn("Article", display_text="Open"),
-                "fetched_at": st.column_config.TextColumn("Fetched", width="medium"),
-            },
-            hide_index=True,
-            use_container_width=True,
-            height=560,
-        )
+tab_names = ["Top Stories", *sorted(dataframe["source"].dropna().unique())]
+tabs = st.tabs(tab_names)
+for tab, source in zip(tabs, tab_names):
+    with tab:
+        st.markdown(f'<h2 class="section-heading">{"Today’s briefing" if source == "Top Stories" else source}</h2>', unsafe_allow_html=True)
+        section = dataframe if source == "Top Stories" else dataframe[dataframe["source"] == source]
+        section = section.sort_values(["fetched_at", "id"], ascending=[False, False]).reset_index(drop=True)
+        if section.empty:
+            st.info("No stories match the current search.")
+            continue
+        columns = st.columns(2)
+        for position, (_, row) in enumerate(section.iterrows()):
+            with columns[position % 2]:
+                article_card(row)

@@ -2,7 +2,7 @@ import html
 import re
 import xml.etree.ElementTree as ET
 
-from learn_langgraph.state import Article
+from news_briefing.state import Article
 
 
 TAG_RE = re.compile(r"<[^>]+>")

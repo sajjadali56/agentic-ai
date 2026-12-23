@@ -3,7 +3,7 @@ from typing import Literal
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from learn_langgraph.nodes import (
+from news_briefing.nodes import (
     fetch_feed,
     finish,
     next_source,
@@ -12,7 +12,7 @@ from learn_langgraph.nodes import (
     resolve_issues,
     save_results,
 )
-from learn_langgraph.state import NewsState
+from news_briefing.state import NewsState
 
 
 def route_after_parse(state: NewsState) -> Literal["resolve_issues", "save_results"]:
