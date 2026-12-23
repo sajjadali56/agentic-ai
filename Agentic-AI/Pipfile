@@ -14,6 +14,8 @@ python-dotenv = "*"
 pydantic = "*"
 langchain-openai = "*"
 requests = "*"
+streamlit = "*"
+pandas = "*"
 
 [dev-packages]
 

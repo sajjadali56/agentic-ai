@@ -1,6 +1,7 @@
 import csv
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 from learn_langgraph.state import Article
 
@@ -67,3 +68,17 @@ def export_csv(database_path: Path, csv_path: Path) -> int:
         writer.writerows(rows)
 
     return len(rows)
+
+
+def read_articles(database_path: Path) -> list[dict[str, Any]]:
+    init_database(database_path)
+    with sqlite3.connect(database_path) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            """
+            SELECT id, source, title, link, published, summary, fetched_at
+            FROM articles
+            ORDER BY fetched_at DESC, id DESC
+            """
+        ).fetchall()
+    return [dict(row) for row in rows]
