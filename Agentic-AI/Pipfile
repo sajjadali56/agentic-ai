@@ -5,6 +5,14 @@ name = "pypi"
 
 [packages]
 langgraph = "*"
+ollama = "*"
+langchain = "*"
+wikipedia = "*"
+langchain-community = "*"
+langchain-anthropic = "*"
+python-dotenv = "*"
+pydantic = "*"
+langchain-openai = "*"
 
 [dev-packages]
 
