@@ -18,10 +18,11 @@ pipenv run python docs/learning/examples/01_state_nodes_edges.py
 | 07_vectors_and_lsa.py | Cosine similarity; LSA finding car ≈ vehicle |
 | 08_retrieval_metrics.py | Precision@k, recall@k, MRR, nDCG |
 | 09_hybrid_rrf.py | Hybrid search with Reciprocal Rank Fusion |
+| 10_sqlite_vector_store.py | A vector store in SQLite: persist, sync, metadata filters |
 
 `output/` holds each script's printed output; the handbook includes those files.
 Regenerate them after changing an example:
 
 ```sh
-for f in docs/learning/examples/0*.py; do n=$(basename "$f" .py); pipenv run python "$f" 2>/dev/null | grep -v "^Loading .env" > "docs/learning/examples/output/$n.txt"; done
+for f in docs/learning/examples/[01]*.py; do n=$(basename "$f" .py); pipenv run python "$f" 2>/dev/null | grep -v "^Loading .env" > "docs/learning/examples/output/$n.txt"; done
 ```

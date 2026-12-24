@@ -1,6 +1,8 @@
 """Step 1 of RAG: ingestion. Turn raw data into uniform Document objects."""
 
 from dataclasses import dataclass, field
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from news_briefing.storage import read_articles
@@ -13,6 +15,17 @@ class Document:
     doc_id: str
     text: str
     metadata: dict = field(default_factory=dict)
+
+
+def iso_utc(rss_date: str) -> str:
+    """'Tue, 22 Dec 2026 08:52:41 -0500' -> '2026-12-22T13:52:41+00:00'; '' if it can't be read.
+
+    One format and one time zone, so comparing the text compares the time.
+    """
+    try:
+        return parsedate_to_datetime(rss_date).astimezone(timezone.utc).isoformat()
+    except (TypeError, ValueError):
+        return ""
 
 
 def load_news_documents(database_path: Path) -> list[Document]:
@@ -33,7 +46,7 @@ def load_news_documents(database_path: Path) -> list[Document]:
                     "title": title,
                     "source": row.get("source") or "",
                     "link": row.get("link") or "",
-                    "published": row.get("published") or "",
+                    "published": iso_utc(row.get("published") or ""),
                 },
             )
         )

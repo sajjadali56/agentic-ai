@@ -1,6 +1,7 @@
-"""Ask the Archive page: four retrievers, one archive, one interface.
+"""Ask the Archive page: six retrievers, one archive, one interface.
 
 BM25 (keywords) · LSA (classic-ML topics) · BERT (pre-trained) · Sentence-BERT (fine-tuned)
+Hybrid (BM25 + Sentence-BERT) · Reranker (cross-encoder over Hybrid)
 """
 
 import numpy as np
@@ -8,8 +9,11 @@ import pandas as pd
 import streamlit as st
 
 from archive_search.catalog import BY_KEY, RETRIEVERS, RetrieverSpec
-from archive_search.chunking import Chunk, chunk_documents
+from archive_search.chunking import DEFAULT_OVERLAP, DEFAULT_SIZE, Chunk, chunk_documents
 from archive_search.documents import load_news_documents
+from archive_search.evaluate import evaluate, judged_only, load_labels
+from archive_search.filters import Filters
+from archive_search.hybrid import CANDIDATES
 from archive_search.retriever import Hit, Retriever
 from archive_search.text import DEFAULT_STEMMER, STEMMERS, STOPWORDS, WORD_RE, get_normaliser, tokenize
 from news_briefing.nodes import DATABASE_PATH
@@ -28,7 +32,7 @@ from ui.components import (
     steps,
 )
 
-QUERY, EXAMPLE = "archive.query", "archive.example"
+QUERY, EXAMPLE, REPORT = "archive.query", "archive.example", "archive.report"
 EXAMPLES = ["ceasefire talks", "global warming", "election results", "economy inflation", "holiday celebrations"]
 
 
@@ -59,7 +63,7 @@ def threshold(spec: RetrieverSpec) -> float | None:
 
 def run_search(spec: RetrieverSpec, retriever: Retriever, query: str) -> list[Hit]:
     extra = {} if spec.min_score is None else {"min_score": threshold(spec)}
-    return retriever.search(query, top_k=top_k, one_per_document=one_per_doc, **extra)
+    return retriever.search(query, top_k=top_k, one_per_document=one_per_doc, where=where, **extra)
 
 
 def model_stats(spec: RetrieverSpec, retriever) -> str:
@@ -67,6 +71,10 @@ def model_stats(spec: RetrieverSpec, retriever) -> str:
         return f"{retriever.vocabulary_size:,} terms"
     if spec.key == "lsa":
         return f"{retriever.n_topics} topics · {100 * retriever.variance_kept:.0f}% variance"
+    if spec.key == "hybrid":
+        return " + ".join(parent.name for parent in retriever.parents)
+    if spec.key == "rerank":
+        return f"reorders {retriever.base.name}'s top {CANDIDATES}"
     return f"{retriever.dimensions} dims · max {retriever.max_tokens} tokens"
 
 
@@ -85,12 +93,14 @@ with st.sidebar:
         "Models", [s.name for s in RETRIEVERS], selection_mode="multi",
         default=[s.name for s in RETRIEVERS], key="archive.models", label_visibility="collapsed",
     )
-    st.caption("BERT models download once (~530 MB) and embed the archive once; both are cached.")
+    st.caption("Models download once (~620 MB). Vectors are kept in SQLite, so only new articles are embedded.")
+    sidebar_label("Filters")
+    filters_slot = st.container()       # filled below, once the publishers are known
     sidebar_label("Chunking")
-    chunk_size = st.slider("Chunk size (words)", 10, 120, 40, step=5)
-    overlap = st.slider("Overlap (words)", 0, chunk_size - 5, min(10, chunk_size - 5))
+    chunk_size = st.slider("Chunk size (words)", 10, 120, DEFAULT_SIZE, step=5)
+    overlap = st.slider("Overlap (words)", 0, chunk_size - 5, min(DEFAULT_OVERLAP, chunk_size - 5))
     sidebar_label("Word-based models")
-    stemmer = st.selectbox("Stemmer (BM25 & LSA)", list(STEMMERS), index=list(STEMMERS).index(DEFAULT_STEMMER))
+    stemmer = st.selectbox("Stemmer (BM25, LSA, Hybrid)", list(STEMMERS), index=list(STEMMERS).index(DEFAULT_STEMMER))
     n_topics = st.slider("LSA topics", 5, 200, 100, step=5)
     sidebar_label("Results")
     top_k = st.slider("Results per model (top k)", 1, 15, 5)
@@ -102,13 +112,13 @@ specs = [s for s in RETRIEVERS if s.name in (enabled_names or [])]
 # ---------------------------------------------------------------- data
 
 hero(
-    eyebrow="Module · RAG retrieval lab · four models",
+    eyebrow="Module · RAG retrieval lab · six models",
     title="Ask the Archive",
     subtitle=(
-        "One archive, one question, four retrievers: a 1990s formula, classic machine learning, "
-        "plain BERT and a BERT fine-tuned for meaning. See what each finds and why."
+        "One archive, one question, six retrievers: from a 1990s formula to hybrid search with a "
+        "reranker. See what each finds, why, and how well it scores on labelled questions."
     ),
-    chips=("Chunking", "Stemming", "BM25", "LSA", "BERT", "Sentence-BERT", "Citations"),
+    chips=("Chunking", "Stemming", "BM25", "LSA", "BERT", "Sentence-BERT", "Vector store", "Hybrid", "Reranking", "Evaluation"),
 )
 
 if not DATABASE_PATH.exists():
@@ -120,6 +130,14 @@ n_documents, chunks = load_chunks(chunk_size, overlap, version)
 if len(chunks) < 3:
     empty_state("🗄️", "The archive is too small", "Run the News Briefing module first to collect articles.")
     st.stop()
+
+with filters_slot:
+    chosen_sources = st.multiselect(
+        "Publishers", sorted({c.metadata["source"] for c in chunks}), key="archive.sources", placeholder="All publishers"
+    )
+    since = st.date_input("Published since (UTC)", value=None, key="archive.since", format="YYYY-MM-DD")
+where = Filters(sources=tuple(chosen_sources), since=since.isoformat() if since else "")
+
 if not specs:
     empty_state("🧩", "No model selected", "Pick at least one model in the sidebar.")
     st.stop()
@@ -193,7 +211,7 @@ def show_hits(spec: RetrieverSpec, hits: list[Hit]) -> None:
             "source": hit.chunk.metadata["source"],
             "published": hit.chunk.metadata["published"],
             "link": hit.chunk.metadata["link"],
-            "chunk_label": hit.chunk.chunk_id,
+            "chunk_label": f"{hit.chunk.metadata['published'][:10]} · {hit.chunk.chunk_id}",
             "body_html": highlight(hit.chunk.text, terms, normalise),
             "terms": hit.contributions,
             "badges": badges(hit, spec.key),
@@ -205,16 +223,16 @@ def show_hits(spec: RetrieverSpec, hits: list[Hit]) -> None:
 # ---------------------------------------------------------------- tabs
 
 tab_labels = [":material/compare: All models"] + [s.name for s in specs] + [
-    ":material/biotech: Inspect", ":material/school: How it works"
+    ":material/monitoring: Evaluation", ":material/biotech: Inspect", ":material/school: How it works"
 ]
 tabs = st.tabs(tab_labels)
-all_tab, model_tabs, inspect_tab, how_tab = tabs[0], tabs[1:-2], tabs[-2], tabs[-1]
+all_tab, model_tabs, evaluation_tab, inspect_tab, how_tab = tabs[0], tabs[1:-3], tabs[-3], tabs[-2], tabs[-1]
 
 with all_tab:
-    columns = st.columns(len(specs), gap="small")
-    for column, spec in zip(columns, specs):
-        with column:
-            show_model_card(spec, retrievers[spec.key])
+    for start in range(0, len(specs), 3):
+        for column, spec in zip(st.columns(3, gap="small"), specs[start:start + 3]):
+            with column:
+                show_model_card(spec, retrievers[spec.key])
 
     if not query:
         empty_state("🔎", "Ask a question", "Type a few words or pick an example, then open each model's tab.")
@@ -229,7 +247,7 @@ with all_tab:
             + [("Found by all", everyone, "strongest evidence")]
         )
         if found:
-            section_title("Which model found what", "#rank in that model's list · sorted by agreement")
+            section_title("Which model found what", "#rank in that model's list · sorted by agreement · Hybrid and Reranker reuse the others' results")
             meta = {hit.chunk.doc_id: hit.chunk.metadata for hits in results.values() for hit in hits}
             rows = sorted(
                 (
@@ -254,9 +272,64 @@ for tab, spec in zip(model_tabs, specs):
         if not query:
             empty_state("🔎", "Ask a question", "Results from this model will appear here.")
         elif not results.get(spec.key):
-            empty_state("🤷", "No results", "No shared words (BM25) or nothing above the threshold.")
+            empty_state("🤷", "No results", "No shared words (BM25), nothing above the threshold, or the filters exclude everything.")
         else:
             show_hits(spec, results[spec.key])
+
+with evaluation_tab:
+    labels, labelled_up_to = load_labels()
+    answerable = sum(1 for label in labels if label.relevant)
+    st.caption(
+        f"Scores the selected models with your current settings on {len(labels)} hand-labelled queries: {answerable} "
+        f"with known answers and {len(labels) - answerable} that nothing in the archive answers. "
+        "The publisher and date filters are not applied here."
+    )
+    signature = (chunk_size, overlap, version, stemmer, n_topics, tuple((s.key, threshold(s)) for s in specs))
+    if st.button("Run evaluation", key="archive.evaluate", type="primary", icon=":material/play_arrow:"):
+        judged = judged_only(chunks, labelled_up_to)
+        reports = {}
+        for spec in specs:
+            with st.spinner(f"Scoring {spec.name}…"):
+                reports[spec.name] = evaluate(retrievers[spec.key], labels, judged, threshold(spec))
+        st.session_state[REPORT] = (signature, reports)
+
+    if REPORT not in st.session_state:
+        empty_state("📏", "Not measured yet", "Run the evaluation, then change one setting and run it again.")
+    else:
+        measured_with, reports = st.session_state[REPORT]
+        if measured_with != signature:
+            st.info("The settings have changed since this run. Run it again to score them.")
+        section_title("Scores", "higher is better, except false answers and time")
+        st.dataframe(
+            pd.DataFrame([
+                {
+                    "model": name,
+                    "recall@5": round(report.recall(), 3),
+                    "nDCG@5": round(report.ndcg, 3),
+                    "MRR": round(report.mrr, 3),
+                    "recall: names": round(report.recall("name"), 3),
+                    "recall: meaning": round(report.recall("meaning"), 3),
+                    "false answers": "{}/{}".format(*report.false_answers),
+                    "ms per query": round(report.ms_per_query),
+                }
+                for name, report in reports.items()
+            ]),
+            hide_index=True, width="stretch",
+        )
+        st.caption(
+            f"With only {answerable} answerable queries, one query going from 0 to 1 moves recall@5 by "
+            f"{1 / answerable:.2f}. Treat smaller differences as a tie."
+        )
+        section_title("recall@5 per query", "1 = every relevant article is in the top 5")
+        per_query = [report.answerable() for report in reports.values()]
+        st.dataframe(
+            pd.DataFrame({
+                "query": [r.label.query for r in per_query[0]],
+                "kind": [r.label.kind for r in per_query[0]],
+                **{name: [round(r.recall, 2) for r in rows] for name, rows in zip(reports, per_query)},
+            }),
+            hide_index=True, width="stretch",
+        )
 
 with inspect_tab:
     probe = query or "Ceasefire talks resumed as negotiators met"
@@ -328,7 +401,7 @@ with inspect_tab:
         st.code(f"[{chunk.chunk_id}] {chunk.text}", language=None, wrap_lines=True)
 
 with how_tab:
-    section_title("One interface, four retrievers", "archive_search/catalog.py")
+    section_title("One interface, six retrievers", "archive_search/catalog.py")
     steps(
         [
             ("Shared front half", "documents.py → chunking.py: every model indexes exactly the same chunks."),
@@ -337,14 +410,16 @@ with how_tab:
             ("LSA", "TF-IDF → SVD keeps k topics; cosine similarity in topic space finds related words."),
             ("BERT", "WordPiece tokens → 12 transformer layers → average the token vectors → cosine."),
             ("Sentence-BERT", "Same pipeline, but the model was fine-tuned so similar sentences land close together."),
-            ("Embed once", "Chunk vectors are cached in .cache/embeddings; only the query is embedded per search."),
+            ("Vector store", "store.py keeps chunk vectors in SQLite; a sync embeds only new or changed chunks."),
+            ("Filters", "filters.py limits publisher and date before ranking, the same way for every model."),
+            ("Hybrid", "hybrid.py adds 1 / (60 + rank) from BM25 and Sentence-BERT."),
+            ("Reranker", "A cross-encoder reads the question with each of Hybrid's top 20 and reorders them."),
+            ("Evaluation", "evaluate.py scores every model on labelled_queries.json."),
         ]
     )
     section_title("What comes next")
     steps(
         [
-            ("Hybrid search", "Blend BM25 and Sentence-BERT scores: exact names and meaning."),
-            ("Vector store", "Persist vectors in Chroma and filter by publisher or date (metadata filtering)."),
             ("LangGraph", "retrieve → grade relevance → answer, with a conditional edge when nothing is relevant."),
             ("Generation", "An LLM writes the answer from the retrieved chunks and cites them as [n]."),
         ]

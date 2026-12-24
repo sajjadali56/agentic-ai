@@ -133,7 +133,7 @@ def search_results(hits: Iterable[dict]) -> None:
     cards = []
     for hit in hits:
         width = 100 * hit["score"] / (hit["max_score"] or 1)
-        terms = "".join(pill(f"{t} +{s:.2f}", "tag") for t, s in hit["terms"].items())
+        terms = "".join(pill(f"{t} +{s:.3g}", "tag") for t, s in hit["terms"].items())
         badges = "".join(pill(text, kind) for text, kind in hit.get("badges", ()))
         cards.append(
             '<article class="article result">'
@@ -142,7 +142,7 @@ def search_results(hits: Iterable[dict]) -> None:
             f'<h4>{esc(hit["title"])}</h4>'
             f'<p class="summary">{hit["body_html"]}</p>'
             f'<div class="score"><div class="bar"><span style="width:{width:.0f}%"></span></div>'
-            f'<b>{hit["score"]:.2f}</b></div>'
+            f'<b>{hit["score"]:.3g}</b></div>'
             f'<div class="tags">{terms}</div>'
             f'<a class="read" href="{esc(hit["link"])}" target="_blank" rel="noopener">Open source →</a>'
             "</article>"

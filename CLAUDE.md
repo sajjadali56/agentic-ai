@@ -11,7 +11,9 @@ pipenv run streamlit run app.py         # the hub UI
 pipenv run python -m news_briefing.graph   # news graph in the terminal
 pipenv run python tests/smoke_test.py   # render every registered page headlessly
 pipenv run python tests/test_archive_search.py   # retrieval unit tests + page query test
-pipenv run python -m archive_search "query" -m bm25 sbert   # any of bm25 lsa bert sbert
+pipenv run python -m archive_search "query" -m bm25 sbert   # any of bm25 lsa bert sbert hybrid rerank; --source, --since filter
+pipenv run python -m archive_search.evaluate --misses   # recall@5, nDCG@5, MRR per retriever on labelled queries
+pipenv run python tests/test_store_and_evaluation.py   # store, filters, fusion, metrics (no model loaded)
 cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook (MiKTeX)
 ```
 
@@ -23,7 +25,7 @@ cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook
 - `ui/components.py`: HTML building blocks (`hero`, `stat_tiles`, `module_card`, `article_grid`, `steps`, `callout`, `graph_diagram`, ...).
 - `views/`: one script per page. `views/_template.py` is the starter for new modules.
 - `news_briefing/`: LangGraph package (state, nodes, routers, builder, RSS parser, SQLite storage). No Streamlit imports here.
-- `archive_search/`: RAG retrieval lab, no LLM; reads `news.db`. Shared front half (documents -> chunking), `text.py` (tokenizer + NLTK stemmers, for word-based models only), retrievers behind the `Retriever` protocol in `retriever.py`: `bm25.py` (sparse), `lsa.py` (TF-IDF + SVD), `embeddings.py` (BERT / Sentence-BERT via sentence-transformers, vectors cached in `.cache/embeddings/`). `catalog.py` lists every retriever (info-card text, `uses` settings, `build`, default `min_score`); the page and CLI are generated from it, so a new model = one `RetrieverSpec`.
+- `archive_search/`: RAG retrieval lab, no LLM; reads `news.db`. Shared front half (documents -> chunking), `text.py` (tokenizer + NLTK stemmers, for word-based models only), retrievers behind the `Retriever` protocol in `retriever.py`: `bm25.py` (sparse), `lsa.py` (TF-IDF + SVD), `embeddings.py` (BERT / Sentence-BERT via sentence-transformers), `hybrid.py` (RRF over BM25 + Sentence-BERT, and a cross-encoder reranker over that). `store.py` is the SQLite vector store (`.cache/vectors.db`, key = model + chunking + chunk_id; `sync()` embeds only new or changed chunks). `filters.py`: publisher/date filters passed to every `search(where=...)`, applied before ranking. `evaluate.py` + `labelled_queries.json`: metrics on hand-labelled queries. `catalog.py` lists every retriever (info-card text, `uses` settings, `build`, default `min_score`); the page and CLI are generated from it, so a new model = one `RetrieverSpec`.
 - `agent/`, `basics/`: early LangChain / Ollama experiments.
 - `docs/learning/handbook.tex`: study guide to agentic AI + map of this code (parts, chapters, "Check yourself" answers in an appendix); `handbook.pdf` is the built copy.
 - `docs/learning/examples/`: small runnable scripts the handbook includes via `\example{name}{caption}`, together with their saved output in `examples/output/`.
@@ -40,5 +42,7 @@ cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook
 - When adding or changing a component, update `docs/learning/handbook.tex` and rebuild the PDF.
 - Never read or print `.env` (API keys).
 - Dense-model thresholds are model-specific (`RetrieverSpec.min_score`); never share one cosine threshold across models.
+- A new retriever or changed default stays only if `archive_search.evaluate` shows recall@5 or nDCG@5 improving and neither dropping. Label queries by reading articles, never from search results; raise `labelled_up_to` only after judging every newer article.
+- `Filters.allows` (Python) and `Filters.sql` must stay equivalent; a test compares them. Tests must use a temporary `VectorStore`, never the default path.
 - Before stating a model-behaviour claim in docs or UI text, measure it on the archive.
 - Handbook examples: when adding or changing one, run it and regenerate its `examples/output/*.txt` (command in `examples/README.md`); keep example files ASCII-only (pdflatex listings).

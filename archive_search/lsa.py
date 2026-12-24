@@ -29,6 +29,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.preprocessing import normalize
 
 from archive_search.chunking import Chunk
+from archive_search.filters import Filters
 from archive_search.retriever import Hit, finalise
 from archive_search.text import DEFAULT_STEMMER, Tokenizer
 
@@ -92,7 +93,8 @@ class LSAIndex:
     # ------------------------------------------------------------ search
 
     def search(
-        self, query: str, top_k: int = 5, one_per_document: bool = True, min_score: float | None = None
+        self, query: str, top_k: int = 5, one_per_document: bool = True, min_score: float | None = None,
+        where: Filters | None = None,
     ) -> list[Hit]:
         q = self.embed(query)
         if q is None:
@@ -106,6 +108,8 @@ class LSAIndex:
             score = float(similarities[position])
             if score < threshold:
                 break                                     # sorted, so everything after is lower
+            if where and not where.allows(self.chunks[position]):
+                continue
             hits.append(Hit(self.chunks[position], score, self._explain(q, self.vectors[position])))
             if len(hits) >= top_k * 10:                   # enough candidates even after de-duplication
                 break

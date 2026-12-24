@@ -1,0 +1,22 @@
+first sync:        embedded 475, deleted 0, unchanged 0
+one new article:   embedded 3, deleted 0, unchanged 475
+after a restart:   embedded 0, deleted 0, unchanged 478
+
+no filter
+  0.56  2026-12-16  Democracy Now G20 Summit, Ukraine War & the "Long-Overdue 
+  0.44  2026-12-10  Democracy Now Justice Is Integral to Peace: In Nobel Lectu
+  0.41  2026-12-16  Democracy Now G20 Summit, Ukraine War & the "Long-Overdue 
+
+BBC News only (filter, then rank)
+  0.31  2026-12-23  BBC News      No immediate plan for further military actio
+  0.26  2026-12-23  BBC News      India-Bangladesh tensions simmer as Hasina s
+  0.25  2026-12-23  BBC News      Russian strikes kill at least 10 in Ukraine 
+
+rank, then filter: 0 of 3 results left
+
+since 2026-12-22
+  0.38  2026-12-23  The Guardian  Trump says no immediate plan for Iran action
+  0.35  2026-12-23  The Guardian  North Korea accuses Japan of escalating tens
+  0.33  2026-12-23  The Guardian  Labour defends police cuts plan, amid report
+
+same top-10 scores as in memory: True

@@ -47,12 +47,12 @@ MODULES: list[Module] = [
         icon=":material/manage_search:",
         script="views/archive.py",
         summary=(
-            "The retrieval half of RAG: four retrievers on the same news archive, from a "
-            "hand-written BM25 to LSA, BERT and Sentence-BERT, compared side by side with citations."
+            "The retrieval half of RAG: six retrievers on one news archive, from a hand-written "
+            "BM25 to hybrid search with a reranker, with filters, citations and a measured score for each."
         ),
         section="Projects",
         status="beta",
-        tags=("RAG", "BM25", "LSA", "BERT", "Embeddings"),
+        tags=("RAG", "Embeddings", "Vector store", "Hybrid search", "Evaluation"),
     ),
     Module(
         key="llm-lab",

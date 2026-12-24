@@ -1,7 +1,7 @@
 """Catalog of retrievers: what each one is, and how to build it.
 
-The page, the CLI and the tests read this list. To add a fifth retriever
-(e5, bge, hybrid, ...) write a class with ``.search()`` and add one entry.
+The page, the CLI and the tests read this list. To add another retriever
+(e5, bge, ...) write a class with ``.search()`` and add one entry.
 
 ``uses`` lists which shared settings affect the index, so the UI rebuilds
 an index only when one of *its* settings changes (changing the stemmer
@@ -39,10 +39,27 @@ def _bert(chunks: list[Chunk], **_) -> Retriever:
     return EmbeddingIndex(chunks, "bert-base-uncased", "BERT")
 
 
+SBERT_MIN_SCORE = 0.3      # model-specific; checked with archive_search/evaluate.py
+
+
 def _sbert(chunks: list[Chunk], **_) -> Retriever:
     from archive_search.embeddings import EmbeddingIndex
 
-    return EmbeddingIndex(chunks, "sentence-transformers/all-MiniLM-L6-v2", "Sentence-BERT")
+    return EmbeddingIndex(
+        chunks, "sentence-transformers/all-MiniLM-L6-v2", "Sentence-BERT", min_score=SBERT_MIN_SCORE
+    )
+
+
+def _hybrid(chunks: list[Chunk], stemmer: str, **_) -> Retriever:
+    from archive_search.hybrid import HybridRetriever
+
+    return HybridRetriever([BM25Index(chunks, stemmer=stemmer), _sbert(chunks)])
+
+
+def _rerank(chunks: list[Chunk], stemmer: str, **_) -> Retriever:
+    from archive_search.hybrid import Reranker
+
+    return Reranker(_hybrid(chunks, stemmer))
 
 
 RETRIEVERS: list[RetrieverSpec] = [
@@ -108,7 +125,39 @@ RETRIEVERS: list[RetrieverSpec] = [
         footprint="PyTorch · 90 MB download",
         uses=(),
         build=_sbert,
-        min_score=0.3,      # on this archive, nonsense queries peak just below 0.3
+        min_score=SBERT_MIN_SCORE,
+    ),
+    RetrieverSpec(
+        key="hybrid",
+        name="Hybrid",
+        family="Sparse + dense · rank fusion",
+        kind="planned",
+        description=(
+            "Runs BM25 and Sentence-BERT, then merges their rankings with Reciprocal Rank Fusion. "
+            "Articles that both models rank well rise to the top."
+        ),
+        strength="Exact names from BM25 and meaning from Sentence-BERT in one list.",
+        weakness="Inherits BM25's noise: it almost always returns something, even for nonsense.",
+        footprint="Same models as its parents",
+        uses=("stemmer",),
+        build=_hybrid,
+        score_label="RRF score",
+    ),
+    RetrieverSpec(
+        key="rerank",
+        name="Reranker",
+        family="Cross-encoder · second stage",
+        kind="live",
+        description=(
+            "Takes Hybrid's top 20 and lets ms-marco-MiniLM read the question and each chunk together, "
+            "then sorts by its relevance judgement."
+        ),
+        strength="Best recall@5 on the labelled queries; judges the match, not just the topic.",
+        weakness="Slowest per search; can only reorder what Hybrid found.",
+        footprint="PyTorch · 90 MB download",
+        uses=("stemmer",),
+        build=_rerank,
+        score_label="relevance (0 to 1)",
     ),
 ]
 

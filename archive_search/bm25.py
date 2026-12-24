@@ -18,6 +18,7 @@ import math
 from collections import Counter
 
 from archive_search.chunking import Chunk
+from archive_search.filters import Filters
 from archive_search.retriever import Hit, finalise
 from archive_search.text import DEFAULT_STEMMER, Tokenizer
 
@@ -62,9 +63,14 @@ class BM25Index:
         length_norm = 1 - self.b + self.b * self.lengths[position] / (self.avg_length or 1)
         return self.idf(term) * tf * (self.k1 + 1) / (tf + self.k1 * length_norm)
 
-    def search(self, query: str, top_k: int = 5, one_per_document: bool = True) -> list[Hit]:
+    def search(
+        self, query: str, top_k: int = 5, one_per_document: bool = True, where: Filters | None = None
+    ) -> list[Hit]:
         terms = list(dict.fromkeys(self.tokenize(query)))      # unique, order kept
         candidates = {p for term in terms for p in self.postings.get(term, [])}
+
+        if where:
+            candidates = {p for p in candidates if where.allows(self.chunks[p])}
 
         hits = []
         for position in candidates:

@@ -154,9 +154,10 @@ new output before you run it. Every example is small enough to do this in a minu
 1 & Ch.~\ref{ch:agentic}, \ref{ch:langgraph} & Run examples 01--05; change each one \\
 2 & Ch.~\ref{ch:news} & Break a feed URL; practise retry/skip/stop; add a reducer \\
 3 & Ch.~\ref{sec:rag1}, \ref{sec:rag2} & Run examples 06--07; the BM25 and LSA exercises \\
-4 & Ch.~\ref{sec:rag3}, \ref{ch:measure} & Examples 08--09; label 10 queries and score the four models \\
-5 & Ch.~\ref{ch:python}, \ref{ch:streamlit} & Add a small module of your own to the hub \\
-6+ & Part~V & Install Ollama; build the RAG agent of Ch.~\ref{ch:ragagent} \\
+4 & Ch.~\ref{sec:rag3}, \ref{sec:rag4} & Example 10; read \file{store.py} and its tests \\
+5 & Ch.~\ref{ch:measure} & Examples 08--09; run the evaluation, add 5 queries of your own \\
+6 & Ch.~\ref{ch:python}, \ref{ch:streamlit} & Add a small module of your own to the hub \\
+7+ & Part~V & Install Ollama; build the RAG agent of Ch.~\ref{ch:ragagent} \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -186,15 +187,19 @@ Agentic-AI/
     text.py                     tokenizer + stemmers (word-based models)
     retriever.py                Hit + Retriever protocol (the swappable part)
     bm25.py  lsa.py  embeddings.py   the retrievers
-    catalog.py                  the four models: descriptions + how to build
+    store.py  filters.py        SQLite vector store, publisher/date filters
+    hybrid.py                   rank fusion and the cross-encoder reranker
+    evaluate.py  labelled_queries.json   metrics and hand-made ground truth
+    catalog.py                  the six models: descriptions + how to build
     __main__.py                 CLI
-  .cache/embeddings/     cached BERT vectors (git-ignored)
+  .cache/vectors.db      stored chunk vectors (git-ignored)
   agent/runner.py        create_agent + structured output experiment
   basics/                first Ollama experiments
   assets/                logo and icon (SVG)
   .streamlit/config.toml Streamlit theme
   tests/smoke_test.py    renders every page headlessly
-  tests/test_archive_search.py  unit tests for the retrievers
+  tests/test_archive_search.py  unit tests for the retrievers, page test
+  tests/test_store_and_evaluation.py  store, filters, fusion, metrics (no model)
   docs/learning/         this handbook
     examples/            runnable scripts used in the chapters (+ output/)
 \end{lstlisting}
@@ -300,7 +305,7 @@ makes each of those parts explicit: state, nodes, edges, and a conditional edge 
 \midrule
 1 Agent fundamentals & messages, tools, structured output & \file{agent/runner.py}, Ch.~\ref{ch:agents} \\
 2 Orchestration & nodes, edges, state, checkpoints, HITL & News Briefing, examples 01--05 \\
-3 RAG & chunking, embeddings, search, citations & Ask the Archive, examples 06--09 \\
+3 RAG & chunking, embeddings, search, citations & Ask the Archive, examples 06--10 \\
 4 Software engineering & APIs, tests, config & \file{tests/}, Ch.~\ref{ch:next} ideas \\
 5 Production & evaluation, tracing, security & Ch.~\ref{ch:measure}, Ch.~\ref{ch:next} \\
 \bottomrule
@@ -824,8 +829,8 @@ combine both (\emph{hybrid search}).
 \begin{enumerate}[nosep]
   \item \textbf{Embeddings}: LSA (step 2, Section~\ref{sec:rag2}), then \code{sentence-transformers}. Each chunk
         becomes a vector, and similar meaning gives nearby vectors (cosine similarity).
-  \item \textbf{Vector store}: persist vectors in Chroma, and filter by publisher or date
-        (\emph{metadata filtering}).
+  \item \textbf{Vector store}: persist vectors in SQLite, and filter by publisher or date
+        (\emph{metadata filtering}): Chapter~\ref{sec:rag4}.
   \item \textbf{LangGraph}: \code{retrieve -> grade -> answer}, with a conditional edge to
         ``I don't know'' or a rewritten query when nothing relevant is found.
   \item \textbf{Generation}: replace the extractive answer node with an LLM that must
@@ -982,7 +987,7 @@ I don't know?''
 \end{gotcha}
 
 \section{What your archive taught us}
-On the real archive (141 articles, 338 chunks) LSA behaved exactly as the theory says:
+On the real archive (141 articles, 338 chunks of 60 words) LSA behaved exactly as the theory says:
 \begin{itemize}[nosep]
   \item \textbf{``ceasefire'', 100 topics}: LSA also found \emph{``What we know about Ukraine's new
         ballistic missile''}, which never says ``ceasefire''. That is meaning, not words.
@@ -998,7 +1003,7 @@ On the real archive (141 articles, 338 chunks) LSA behaved exactly as the theory
   \item In the LSA tab, raise the minimum similarity until a nonsense query (``purple giraffe'') returns nothing.
   \item Inspect tab: find a topic whose + and - sides are clearly two different themes.
   \item Terminal: \code{pipenv run python -m archive\_search "ceasefire" -m bm25 lsa -{}-topics 20}.
-  \item Write a fifth retriever, \code{RandomRetriever}, that returns random chunks, and add it to
+  \item Write a new retriever, \code{RandomRetriever}, that returns random chunks, and add it to
         \file{catalog.py}. If the page and the CLI pick it up with no other change, the interface works.
 \end{enumerate}
 \end{tryit}
@@ -1021,15 +1026,15 @@ from billions of sentences \emph{before} they ever see your data. This chapter
 adds two of them and shows why the \emph{same} architecture can be useless or
 excellent for search, depending on how it was trained.
 
-\section{Four retrievers, one catalog}
+\section{Many retrievers, one catalog}
 \file{archive\_search/catalog.py} lists every retriever as a \code{RetrieverSpec}:
 its name, a short description, its strengths and weaknesses, and a \code{build}
 function. The page renders one tab and one info card per entry, and the CLI
-accepts \code{-m bm25 lsa bert sbert}.
+accepts \code{-m bm25 lsa bert sbert} (and \code{hybrid rerank}, Chapter~\ref{ch:measure}).
 \begin{lstlisting}
 RetrieverSpec(key="sbert", name="Sentence-BERT", family="Dense - fine-tuned",
               uses=(),            # settings that change the index
-              build=_sbert, min_score=0.2, ...)
+              build=_sbert, min_score=SBERT_MIN_SCORE, ...)   # 0.3
 \end{lstlisting}
 \code{uses} lists which sidebar settings affect an index (BM25 uses the stemmer;
 LSA uses the stemmer and the number of topics; BERT uses neither). The page passes only
@@ -1094,7 +1099,7 @@ a mean-pooling layer automatically.
 \begin{idea}[Training objective beats model size]
 Plain BERT (110M parameters) was trained to \emph{fill in masked words}. Nobody asked
 it to put similar sentences close together. Its averaged vectors all point roughly
-the same way: two random chunks of your archive have an average cosine of 0.73 (\emph{anisotropy}).
+the same way: two random chunks of your archive have an average cosine of 0.70 (\emph{anisotropy}).
 Sentence-BERT MiniLM is \textbf{five times smaller}, but it was fine-tuned on
 $\approx$1 billion sentence pairs with a \textbf{contrastive} objective, and it wins easily.
 \end{idea}
@@ -1119,8 +1124,8 @@ Measured on your archive:
  & \textbf{chunk vs chunk} & \textbf{``peace negotiations''} & \textbf{``purple giraffe''} \\
  & average cosine & median / max & max \\
 \midrule
-BERT & 0.73 & 0.24 / 0.35 & \textbf{0.55} \\
-Sentence-BERT & 0.13 & 0.14 / 0.56 & 0.30 \\
+BERT & 0.70 & 0.26 / 0.38 & \textbf{0.58} \\
+Sentence-BERT & 0.11 & 0.14 / 0.56 & 0.31 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1136,12 +1141,10 @@ Never reuse a threshold across models.
 \end{gotcha}
 
 \section{Embed once, search many times}
-Embedding 338 chunks with BERT takes a while on a CPU; embedding one query takes
-milliseconds. So chunk vectors are computed once and saved to
-\file{.cache/embeddings/<model>-<hash>.npy}. The hash covers the model name and every
-chunk's id and text, so new articles or new chunk settings produce a new file
-automatically. This is the core job of a \textbf{vector database}: store vectors, and
-find the nearest ones to a query vector quickly.
+Embedding the whole archive with BERT takes a while on a CPU; embedding one query takes
+milliseconds. So chunk vectors are computed once and saved in \file{.cache/vectors.db}.
+This is the core job of a \textbf{vector store}: keep vectors, and
+find the nearest ones to a query vector quickly. Chapter~\ref{sec:rag4} explains how it works.
 
 \begin{gotcha}[Practical notes]
 \begin{itemize}[nosep]
@@ -1173,8 +1176,8 @@ find the nearest ones to a query vector quickly.
   \item Search for a rare name from a headline. Does BM25 beat Sentence-BERT?
   \item Lower BERT's threshold to $-0.2$. Is its top result still sensible? What about the fifth?
   \item Terminal: \code{pipenv run python -m archive\_search "holiday celebrations" -m bm25 sbert}.
-  \item Add \code{BAAI/bge-small-en-v1.5} as a fifth model: one \code{RetrieverSpec} with
-        \code{EmbeddingIndex}. Is it better than MiniLM on your queries?
+  \item Add \code{BAAI/bge-small-en-v1.5} as another model: one \code{RetrieverSpec} with
+        \code{EmbeddingIndex}. Does it beat MiniLM in the Evaluation tab?
 \end{enumerate}
 \end{tryit}
 
@@ -1189,25 +1192,184 @@ find the nearest ones to a query vector quickly.
 \end{checkq}
 
 % =====================================================================
+\chapter{RAG step 4: a vector store in SQLite}\label{sec:rag4}
+\noindent{\small\color{muted}Status: in the app (\file{store.py}, \file{filters.py}) and as a
+runnable example (10).}
+
+In step 3 the vectors were first kept in one \file{.npy} file. That works, but a file of numbers cannot
+answer ``only BBC News, only this week'', and one new article meant embedding everything again.
+A \textbf{vector store} fixes both. You do not need a new product for it: SQLite, which already
+holds your articles, is enough.
+
+\section{What a vector store does}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Persist] Keep each vector next to its title, source and date, so they survive a restart.
+  \item[Sync] When data changes, embed only what is new or changed, and delete what is gone.
+  \item[Filter] Combine similarity with ordinary conditions (\emph{metadata filtering}).
+  \item[Search] Return the $k$ nearest vectors to a query.
+\end{description}
+
+\begin{idea}[A vector store does not make results better]
+It stores and finds the \emph{same} vectors, so with exact search the ranking stays the same. Better
+ranking comes from a better model, better chunks, hybrid search or a reranker. The example
+checks this: its top-10 scores equal the in-memory ones.
+\end{idea}
+
+\section{Why SQLite is enough here}
+Comparing the query with \emph{every} vector is called \textbf{exact} (or brute-force) search.
+It never misses a result, and it is one matrix product. Measured on this laptop with random
+384-number vectors, already loaded in memory:
+\begin{center}
+\begin{tabular}{@{}rrr@{}}
+\toprule
+\textbf{Vectors} & \textbf{Memory} & \textbf{Time per search} \\
+\midrule
+338 & 0.5 MB & 0.3 ms \\
+10\,000 & 15 MB & 1.5 ms \\
+100\,000 & 154 MB & 10 ms \\
+1\,000\,000 & 1.5 GB & 82 ms \\
+\bottomrule
+\end{tabular}
+\end{center}
+Reading the vectors out of SQLite adds time: a whole search of your archive (478 chunks), including
+the read, takes about 5 ms. That is why the app simply asks the store every time. With 100\,000
+vectors you would load them once and keep the matrix in memory. Dedicated vector databases become useful with millions of vectors or many
+users at once. They use \textbf{approximate} nearest-neighbour (ANN) indexes such as HNSW, which
+visit only part of the data: much faster, but they can miss a true neighbour.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.4cm}p{5.4cm}p{5.6cm}@{}}
+\toprule
+\textbf{Option} & \textbf{What it is} & \textbf{Move to it when} \\
+\midrule
+SQLite + NumPy & vectors as BLOBs, maths in Python & now: nothing to install, every step visible \\
+\code{sqlite-vec} & SQLite extension: vector search inside SQL & you want the search in SQL too \\
+Chroma, Qdrant & dedicated vector databases & you want ANN, or a server shared by apps \\
+pgvector & PostgreSQL extension & you reach PostgreSQL in study-plan phase 4 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{The example}
+\example{10_sqlite_vector_store}{Persist, sync, filter and search on the real archive.}
+
+\section{Reading the code}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[A vector is a BLOB] \code{tobytes()} turns 384 \code{float32} numbers into 1536 bytes;
+        \code{np.frombuffer} turns them back. The type must match on both sides: reading the
+        bytes as \code{float64} would give half as many, meaningless numbers.
+  \item[The key is (\code{chunk\_id}, \code{model})] Vectors from two models live in different
+        spaces and must never be compared, so every query filters by model.
+  \item[\code{text\_hash} drives the sync] Same hash: skip. New or different hash: embed. Stored but
+        no longer in the archive: delete. One new article cost 3 embeddings instead of 478.
+  \item[\code{with db:} is a transaction] Everything is saved, or nothing is. It does
+        \emph{not} close the connection, which is why the example also uses \code{closing(...)}.
+\end{description}
+
+\begin{gotcha}[Filter first, then rank]
+The BBC search shows why the order matters. Ranking first and filtering afterwards
+(\emph{post-filtering}) left \textbf{0 of 3} results, because the top 3 were all from Democracy Now.
+Filtering first (\emph{pre-filtering}) returned three BBC articles.
+\end{gotcha}
+
+\begin{gotcha}[A filter does not make weak results relevant]
+Look under ``since 2026-12-22'': the third result for ``peace negotiations'' is about police cuts,
+with a score of 0.33. Search always returns the \emph{nearest} vectors, even when nothing is near.
+A minimum similarity helps, but the app's 0.3 for Sentence-BERT would still let this one
+through. Choosing a threshold well needs measurement: Chapter~\ref{ch:measure}.
+\end{gotcha}
+
+\begin{gotcha}[Dates must be sortable text]
+RSS dates look like \code{Wed, 23 Dec 2026 09:00:29 GMT}. As text, ``Fri'' sorts before ``Mon'', so
+\code{published >= ...} would be nonsense. \code{iso\_utc()} in \file{documents.py} converts them to
+\code{2026-12-23T09:00:29+00:00}: one format, one time zone, so text order is time order.
+\end{gotcha}
+
+\section{Keyword search in the same file: FTS5}
+SQLite also offers a full-text index, \textbf{FTS5}, with BM25 ranking built in (it is available in
+this project's Python):
+\begin{lstlisting}[language=SQL]
+CREATE VIRTUAL TABLE chunks_fts USING fts5(chunk_id UNINDEXED, text,
+                                           tokenize = 'porter unicode61');
+SELECT chunk_id, bm25(chunks_fts) AS score      -- lower (more negative) is better
+FROM chunks_fts WHERE chunks_fts MATCH 'ceasefire' ORDER BY score LIMIT 5;
+\end{lstlisting}
+With keywords and vectors in one file, you have both halves of hybrid search
+(Chapter~\ref{ch:measure}). Keep the hand-written \file{bm25.py} too: it explains its scores.
+
+\section{How it is built into the app}\label{sec:storeproject}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[\file{store.py}] \code{VectorStore} with \code{sync()}, \code{load()} and \code{search()}. It saves to
+        \file{.cache/vectors.db}: vectors can always be rebuilt, so they stay out of git.
+  \item[\file{embeddings.py}] \code{EmbeddingIndex} syncs when it is built and asks the store on every
+        search. The vectors are identical to the old \file{.npy} ones, so only the storage changed.
+  \item[\file{filters.py}] \code{Filters(sources, since)} is passed to every retriever as \code{where=...}.
+        BM25 and LSA check it in Python (\code{allows}), the store in SQL (\code{sql}), and a test
+        proves that both give the same answer.
+  \item[The page and the CLI] Publisher and date filters are in the sidebar. In the terminal:\\
+        \code{python -m archive\_search "talks" -{}-source "BBC News" -{}-since 2026-12-22}
+  \item[\file{tests/test\_store\_and\_evaluation.py}] Uses hand-made 2-number vectors and a fake model, so
+        it runs without loading any neural network.
+\end{description}
+
+\begin{gotcha}[Chunk settings change the chunks]
+\code{chunk\_id} is \code{news-12\#0} for \emph{any} chunk size. If two settings shared one key, each
+would overwrite the other's vectors. In the app, the key is therefore (\code{model}, \code{chunking},
+\code{chunk\_id}), where \code{chunking} is for example \code{40/10}.
+\end{gotcha}
+
+\begin{tryit}
+\begin{enumerate}[nosep]
+  \item Change \code{source} to \code{"NPR"}. How many results come back, and are they relevant?
+  \item Change one chunk's text before the second sync. Predict the printed numbers.
+  \item Store plain BERT's vectors too, then remove the \code{model} condition in \code{search}. Why does it break?
+  \item Add an \code{until} filter to \file{filters.py}, in Python \emph{and} in SQL. Extend the test that compares them.
+\end{enumerate}
+\end{tryit}
+
+\begin{checkq}
+\begin{enumerate}[nosep]
+  \item Does moving vectors into a vector store improve the ranking? Why or why not?
+  \item What is the difference between exact and approximate nearest-neighbour search?
+  \item Why is filtering before ranking safer than filtering after it?
+  \item Why is the model name part of the primary key?
+  \item How does \code{text\_hash} save work during a sync?
+\end{enumerate}
+\end{checkq}
+
+% =====================================================================
 \chapter{Measuring and combining retrievers}\label{ch:measure}
-\noindent{\small\color{muted}Status: examples only (08, 09). Not yet in the app; Chapter~\ref{ch:next}
-suggests building it.}
+\noindent{\small\color{muted}Status: in the app (\file{evaluate.py}, \file{hybrid.py}, the Evaluation tab)
+and as examples (08, 09).}
 
 So far you have \emph{looked} at results and judged them. That does not scale, and it is
-easy to fool yourself. This chapter shows how retrieval is \emph{measured}, and how two
+easy to fool yourself. This chapter shows how retrieval is \emph{measured}, and how
 retrievers can be \emph{combined}.
 
 \section{A labelled query set}
-Evaluation needs ground truth: for each test query, which chunks (or articles) are relevant.
-For this project, 15--30 queries labelled by hand are enough to compare the four models:
+Evaluation needs ground truth: for each test query, which articles are relevant. Yours is
+\file{archive\_search/labelled\_queries.json}, with 30 queries of three kinds:
 \begin{lstlisting}[language={}]
-query                     relevant article ids
-ceasefire talks           news-12, news-40, news-77
-holiday celebrations      news-5, news-88
-chip export controls      news-131
+kind      queries  example                        relevant article ids
+name            7  Howard Lutnick                 499, 501, 505
+meaning        18  workers trapped underground    69, 72
+none            5  volcano erupts in Iceland      (nothing in the archive)
 \end{lstlisting}
-Write queries the way a user would, include a few with synonyms (where BM25 should struggle),
-and a few with rare names (where dense models may struggle).
+\emph{Names} are where dense models may struggle, everyday words are where BM25 should struggle, and
+\emph{none} checks whether a model can stay silent.
+
+\begin{gotcha}[Three ways to fool yourself with labels]
+\begin{itemize}[nosep]
+  \item \textbf{Labelling from search results.} If you only judge what a model found, that model looks
+        perfect. These labels came from reading the articles before running any model on the queries.
+  \item \textbf{Forgetting new articles.} An article nobody judged would count as wrong. The file
+        stores \code{labelled\_up\_to}, and the evaluation ignores newer articles.
+  \item \textbf{Trusting small differences.} There are 25 answerable queries, so one query going from 0
+        to 1 moves the average by 0.04.
+\end{itemize}
+\end{gotcha}
+\noindent Claude wrote these labels, not you. Check a few: disagreeing with a label is a good exercise.
 
 \section{Four metrics}
 \begin{description}[style=nextline,leftmargin=1.2em]
@@ -1241,15 +1403,76 @@ so instead of adding scores, \textbf{Reciprocal Rank Fusion} (Cormack et al.\ 20
 An item found by both retrievers collects two terms and rises to the top; an item found by
 only one still counts. The constant $k$ damps the gap between rank 1 and rank 2.
 \example{09_hybrid_rrf}{BM25 and Sentence-BERT fused on the real archive.}
-The top two articles were ranked \#1 and \#2 by \emph{both} retrievers, so they score about
-twice as much as anything found by only one. Hybrid search is the default in most production
-RAG systems.
+The top three articles were found by \emph{both} retrievers, so they score about
+twice as much as anything found by only one. In the app this is \code{HybridRetriever} in
+\file{hybrid.py}.
+
+\section{Reranking: a slower second look}
+Sentence-BERT is a \textbf{bi-encoder}: it turns the query and the chunk into vectors
+\emph{separately}, so chunk vectors can be stored. A \textbf{cross-encoder} reads the query and one chunk
+\emph{together} and returns one relevance score. That is more careful, but nothing can be stored: every
+(query, chunk) pair needs a run of the model. So search has two stages:
+\begin{enumerate}[nosep]
+  \item \textbf{Retrieve}: Hybrid finds 20 candidates quickly.
+  \item \textbf{Rerank}: \code{ms-marco-MiniLM-L-6-v2} scores those 20 pairs and sorts them.
+\end{enumerate}
+A reranker can only reorder. If stage 1 missed an article, stage 2 cannot bring it back.
+
+\section{The results on your archive}\label{sec:results}
+\code{pipenv run python -m archive\_search.evaluate} (or the Evaluation tab) prints this:
+\begin{center}
+\small
+\begin{tabular}{@{}lccccccr@{}}
+\toprule
+ & \textbf{recall@5} & \textbf{nDCG@5} & \textbf{MRR} & \textbf{names} & \textbf{meaning} & \textbf{false} & \textbf{ms} \\
+\midrule
+BM25 & 0.843 & 0.795 & 0.887 & 0.971 & 0.793 & 3/5 & $<$1 \\
+LSA & 0.835 & 0.824 & 0.908 & 0.971 & 0.781 & 2/5 & 4 \\
+BERT & 0.676 & 0.617 & 0.673 & 0.505 & 0.743 & 5/5 & 38 \\
+Sentence-BERT & 0.947 & 0.945 & 0.980 & 0.840 & \textbf{0.989} & 2/5 & 14 \\
+Hybrid & 0.952 & 0.954 & \textbf{1.000} & 0.971 & 0.944 & 5/5 & 12 \\
+Reranker & \textbf{0.976} & \textbf{0.955} & 0.973 & 0.971 & 0.978 & 5/5 & 81 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent \emph{names} and \emph{meaning} are recall@5 for that kind of query. \emph{false} counts the
+no-answer queries that still got a result.
+
+\paragraph{What the numbers say.}
+\begin{itemize}[nosep]
+  \item \textbf{Sentence-BERT is the best single model.} Its weak spot is names: for ``Howard Lutnick'' it
+        found 1 of 3 articles, because the other two are news digests that mention him once.
+  \item \textbf{BM25 is the opposite}: strong on names, weaker on everyday words.
+  \item \textbf{Chunk size matters.} With 60-word chunks, Sentence-BERT's recall@5 drops from 0.947 to
+        0.901. So 40 words with 10 overlap is now the default for the page and the CLI.
+\end{itemize}
+
+\paragraph{Keep or drop?} The rule was fixed \emph{before} measuring: keep a method only if it raises
+recall@5 or nDCG@5 over the best model without it, and lowers neither.
+\begin{itemize}[nosep]
+  \item \textbf{Hybrid: kept, but only just} (recall $+0.005$, nDCG $+0.009$). It improved nDCG on 5
+        queries and made it worse on 3. It repaired names and lost some meaning:
+        ``legendary film star dies'' fell from 0.80 to 0.40, because BM25 matched ``dies'' in
+        stories about Gaza.
+  \item \textbf{Reranker: kept} (recall $+0.024$ over Hybrid, nDCG about equal). It repaired much of
+        Hybrid's damage, and costs about 80 ms per search. It also makes mistakes: for ``can my doctor
+        prescribe marijuana'' it moved the right article (which says ``cannabis'') from first to second.
+\end{itemize}
+
+\begin{gotcha}[Better ranking, worse silence]
+Hybrid and the Reranker return something for \emph{all five} no-answer queries; Sentence-BERT does so
+for two. A minimum score on the Reranker is no easy fix: it also scored the correct articles for
+``birds moving north'' and ``prescribe marijuana'' at almost 0. Deciding ``I don't know'' is the job
+of the \code{grade} step in Chapter~\ref{ch:ragagent}.
+\end{gotcha}
 
 \begin{tryit}
 \begin{enumerate}[nosep]
-  \item Label 10 queries against your archive. Compute recall@5 for each of the four models.
+  \item Add 5 queries of your own to \file{labelled\_queries.json}. Does the order of the models change?
+  \item Evaluation tab: change one setting (stemmer, chunk size, a threshold) and run it again. Is the difference bigger than 0.04?
+  \item Run \code{python -m archive\_search.evaluate -m hybrid rerank -{}-misses}. What do the missed articles have in common?
   \item Change $k$ in Example 09 from 60 to 1. What happens to items found by only one retriever?
-  \item Add LSA as a third list in Example 09. Does the top 5 change?
+  \item In \file{catalog.py}, give Hybrid LSA as a third parent. Keep it only if the rule says so.
 \end{enumerate}
 \end{tryit}
 
@@ -1258,6 +1481,8 @@ RAG systems.
   \item For RAG, why is recall usually more important than precision?
   \item Why can't you simply add a BM25 score and a cosine similarity?
   \item In Example 08, why is system 2's reciprocal rank 0.5?
+  \item Why is a cross-encoder used on 20 candidates and not on the whole archive?
+  \item Why should the ``keep or drop'' rule be fixed before measuring?
 \end{enumerate}
 \end{checkq}
 
@@ -1663,10 +1888,6 @@ Ask the Archive). They are ordered so that each builds on the previous ones.
 \toprule
 \textbf{Project} & \textbf{What it teaches} & \textbf{Phase} & \textbf{LLM?} \\
 \midrule
-Evaluation tab & Labelled queries; recall@k, MRR, nDCG per model (Ch.~\ref{ch:measure}) & 3 & no \\
-Hybrid retriever & RRF as a 5th \code{RetrieverSpec}; does it beat both parents? & 3 & no \\
-Reranker & Cross-encoder re-scores the top 20 (\code{cross-encoder/ms-marco-MiniLM-L-6-v2}) & 3 & no \\
-Vector store & Chroma: persist vectors, metadata filters (publisher, date) & 3 & no \\
 Persistent graph memory & \code{SqliteSaver}: resume a paused News run after a restart & 2 & no \\
 Scheduled collection & Run the News graph on a timer; human review queue & 2 & no \\
 Local chat (LLM Lab) & Ollama, \code{MessagesState}, streaming tokens & 1 & yes \\
@@ -1683,10 +1904,51 @@ Prompt-injection drill & Plant ``ignore your instructions'' in a fake article; d
 \end{center}
 
 \begin{idea}[Suggested order]
-Do the first two rows now: they need no LLM and make every later decision measurable.
-Then the reranker, then install Ollama and build the LLM Lab chat, the news agent and the RAG
-agent, in that order.
+\begin{enumerate}[nosep]
+  \item \textbf{Local chat} with Ollama in the LLM Lab. The first LLM inside the hub.
+  \item \textbf{RAG agent}: the Reranker finds the sources, the LLM answers with citations or says
+        ``I don't know''. This completes study-plan phase 3.
+  \item \textbf{Persistent graph memory}, so that a paused run survives a restart.
+  \item \textbf{FastAPI backend} and \textbf{MCP server} (phases 4 and 5).
+\end{enumerate}
+Done in December 2026: the SQLite vector store, the evaluation, hybrid search and the reranker
+(Chapters~\ref{sec:rag4} and~\ref{ch:measure}).
 \end{idea}
+
+\section{Where you are now (December 2026)}
+\begin{center}
+\small
+\begin{tabular}{@{}p{4.1cm}p{5.3cm}p{5.3cm}@{}}
+\toprule
+\textbf{Study-plan phase} & \textbf{Have} & \textbf{Still missing} \\
+\midrule
+1 Agent fundamentals & Ollama tool loop with a step limit; structured output experiment & an LLM feature inside the hub \\
+2 Orchestration & routing, state, human approval, retry & a checkpointer that survives a restart \\
+3 RAG & six retrievers, vector store, filters, evaluation, citations & generated answers; saying ``I don't know'' \\
+4 Software engineering & page and unit tests & API, authentication, Docker, logging \\
+5 Production & -- & MCP, tracing, security, agent evaluation \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{What to improve in the current code}\label{sec:improve}
+Found by reading, running and measuring the code.
+\begin{enumerate}
+  \item \textbf{The best retrievers cannot stay silent.} Hybrid and the Reranker answer every no-answer
+        query (Section~\ref{sec:results}). The RAG agent needs a real ``I don't know'' step.
+  \item \textbf{The label set is small.} 25 answerable queries can show big differences, not small
+        ones. Add your own queries, especially ones that failed when you used the app.
+  \item \textbf{Old chunk settings stay in the store.} Every chunk size you try adds a collection to
+        \file{.cache/vectors.db}. Deleting the file is safe: it is rebuilt.
+  \item \textbf{A paused News run is lost on restart.} \code{InMemorySaver} lives in memory;
+        \code{SqliteSaver} (package \code{langgraph-checkpoint-sqlite}) keeps it in a file.
+  \item \textbf{SQLite connections are not closed.} In \file{storage.py}, the \code{with} block around
+        \code{sqlite3.connect} commits but does not close the connection. Add \code{closing(...)}, as in
+        Example 10.
+  \item \textbf{Importing \file{agent/runner.py} calls a hosted model.} Put the call in a function.
+  \item \textbf{\file{basics/ollama\_model.py} is a notebook export}, not valid Python (\code{!pip} lines),
+        and its calculator uses \code{eval}. \file{agent/tools.py} already has a safe version.
+\end{enumerate}
 
 % =====================================================================
 \appendix
@@ -1736,8 +1998,15 @@ MRR & Mean reciprocal rank: $1/\text{rank}$ of the first relevant result, averag
 nDCG & Ranking quality that rewards relevant results more the higher they appear. \\
 Hybrid search & Combining sparse (keyword) and dense (embedding) retrieval. \\
 RRF & Reciprocal Rank Fusion: $\sum 1/(k+\text{rank})$ over retrievers. \\
-Reranker & A slower, more accurate model (cross-encoder) that re-scores the top results. \\
-Vector database & A store that finds the nearest vectors to a query quickly (Chroma, Qdrant, \dots). \\
+Reranker & A slower, usually more accurate model that re-scores the top results. \\
+Bi-encoder / cross-encoder & Encodes query and text separately (vectors can be stored) / reads both together (more careful, slower). \\
+Ground truth & Correct answers made by hand, used to measure a system. \\
+Vector store / database & Keeps vectors with their metadata and finds the nearest ones to a query (SQLite, Chroma, Qdrant, \dots). \\
+Metadata filtering & Limiting a search by facts such as publisher or date; safest \emph{before} ranking. \\
+Exact / ANN search & Compare with every vector / use an index that visits only some (faster, may miss). \\
+HNSW & A popular ANN index: a layered graph of neighbouring vectors. \\
+FTS5 & SQLite's full-text index, with BM25 ranking. \\
+Transaction & A group of database changes that is saved completely or not at all. \\
 MCP & Model Context Protocol: a standard way to expose tools and data to any AI client. \\
 Guardrail & A check that limits what an agent may read, do or output. \\
 Prompt injection & Instructions hidden in data (a web page, an article) that try to hijack the model. \\
@@ -1758,7 +2027,7 @@ Agent orchestration & \textbf{$\star$}LangGraph, \textbf{$\star$}LangChain, Llam
   Semantic Kernel, smolagents (Hugging Face), Pydantic AI, OpenAI Agents SDK, Claude Agent SDK, Haystack \\
 Prompt programming & DSPy (optimises prompts from examples instead of hand-writing them) \\
 Keyword search & \textbf{$\star$}our \file{bm25.py}, rank\_bm25, bm25s, Pyserini (Lucene), Elasticsearch / OpenSearch \\
-Vector stores & Chroma, FAISS, Qdrant, Weaviate, Milvus, LanceDB, pgvector (PostgreSQL) \\
+Vector stores & \textbf{$\star$}SQLite + NumPy (Example 10), sqlite-vec, Chroma, FAISS, Qdrant, Weaviate, Milvus, LanceDB, pgvector (PostgreSQL) \\
 Embeddings & \textbf{$\star$}sentence-transformers, Hugging Face \code{transformers}, FastEmbed \\
 Classic NLP / ML & \textbf{$\star$}NLTK, \textbf{$\star$}scikit-learn, spaCy, gensim (Word2Vec, LDA topics) \\
 Local LLM runners & Ollama, llama.cpp, LM Studio, vLLM \\
@@ -1874,11 +2143,22 @@ Benchmarks & MTEB leaderboard (embeddings), BEIR (retrieval), LMArena (chat mode
   \item Exact rare names, codes or numbers (a person's name, ``G20''), where an exact keyword match is the strongest signal.
 \end{enumerate}
 
+\section*{Chapter~\ref{sec:rag4}: RAG step 4}
+\begin{enumerate}[nosep]
+  \item No. The vectors and the cosine are the same, so exact search gives the same ranking. The store adds persistence, syncing and filters.
+  \item Exact search compares the query with every vector and never misses; approximate search visits only part of the data, so it is faster but can miss a true neighbour.
+  \item Filtering after ranking can throw away most or all of the top $k$ (0 of 3 for BBC News); filtering first ranks only allowed items.
+  \item Each model has its own vector space, so a cosine between vectors of two models means nothing. The key also lets one chunk have a vector per model.
+  \item An unchanged hash means the stored vector is still right, so the chunk is skipped; a new or different hash means it must be embedded.
+\end{enumerate}
+
 \section*{Chapter~\ref{ch:measure}: Measuring and combining retrievers}
 \begin{enumerate}[nosep]
   \item The generator can only use and cite what was retrieved; a missed source can never be recovered later.
   \item They live on different scales and distributions; ranks are comparable, raw scores are not.
   \item Its first relevant item (A) is at rank 2, and $1/2 = 0.5$.
+  \item It must run once per (query, chunk) pair and nothing can be stored in advance, so 478 chunks would cost about 24 times as much as 20.
+  \item Otherwise it is easy to pick, afterwards, the metric that makes your favourite method win.
 \end{enumerate}
 
 \section*{Chapter~\ref{ch:python}: Python patterns}
@@ -1903,10 +2183,13 @@ Benchmarks & MTEB leaderboard (embeddings), BEIR (retrieval), LMArena (chat mode
 pipenv install                                        # dependencies
 pipenv run streamlit run app.py                       # the hub UI
 pipenv run python -m news_briefing.graph              # news graph in the terminal
-pipenv run python -m archive_search "query"           # all four retrievers
+pipenv run python -m archive_search "query"           # every retriever
 pipenv run python -m archive_search "query" -m bm25 sbert --stemmer porter
+pipenv run python -m archive_search "query" --source "BBC News" --since 2026-12-22
+pipenv run python -m archive_search.evaluate --misses # score every retriever
 pipenv run python tests/smoke_test.py                 # every page renders
 pipenv run python tests/test_archive_search.py        # retrieval tests
+pipenv run python tests/test_store_and_evaluation.py  # store, filters, metrics
 pipenv run python docs/learning/examples/03_retry_loop.py   # any example
 cd docs/learning && latexmk -pdf handbook.tex && latexmk -c # rebuild this PDF
 \end{lstlisting}

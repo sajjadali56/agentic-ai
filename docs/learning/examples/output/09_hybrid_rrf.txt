@@ -2,6 +2,6 @@ query: 'peace negotiations'
 
 0.0328  G20 Summit, Ukraine War & the "Long-Overdue Shift" Needed   (BM25 #1, Sentence-BERT #1)
 0.0323  Justice Is Integral to Peace: In Nobel Lecture, Navi Pilla  (BM25 #2, Sentence-BERT #2)
+0.0312  Headlines for December 10, 2026  (BM25 #4, Sentence-BERT #4)
 0.0159  How to enjoy playing family games at Christmas (no argumen  (BM25 #3)
-0.0159  Headlines for December 17, 2026  (Sentence-BERT #3)
-0.0156  Headlines for December 10, 2026  (BM25 #4)
+0.0159  Trump says no immediate plan for Iran action after first m  (Sentence-BERT #3)

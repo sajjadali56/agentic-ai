@@ -1,9 +1,10 @@
-"""Unit tests for the retrieval pipeline. No database; the Sentence-BERT test needs the cached model.
+"""Unit tests for the retrieval pipeline. The Sentence-BERT test needs the cached model.
 
 Run:  pipenv run python tests/test_archive_search.py
 """
 
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,13 +60,18 @@ def test_catalog_builds_word_based_retrievers():
 def test_sentence_bert_understands_paraphrase():
     """Skipped automatically if sentence-transformers or the model isn't available."""
     try:
-        from archive_search.embeddings import EmbeddingIndex
+        from archive_search.embeddings import EmbeddingIndex, load_model
 
-        sbert = EmbeddingIndex(synonym_corpus(), "sentence-transformers/all-MiniLM-L6-v2", "SBERT")
+        load_model("sentence-transformers/all-MiniLM-L6-v2")
     except Exception as exc:  # noqa: BLE001
         print(f"     (skipped: {exc.__class__.__name__})")
         return
-    top = [h.chunk.doc_id for h in sbert.search("automobile", top_k=3)]
+    from archive_search.store import VectorStore
+
+    with tempfile.TemporaryDirectory() as folder:       # never touch the app's own store
+        store = VectorStore(Path(folder) / "vectors.db")
+        sbert = EmbeddingIndex(synonym_corpus(), "sentence-transformers/all-MiniLM-L6-v2", "SBERT", store=store)
+        top = [h.chunk.doc_id for h in sbert.search("automobile", top_k=3)]
     assert set(top) <= {"a", "b", "c"}, top     # no word overlap at all, still the vehicle docs
 
 
@@ -150,6 +156,16 @@ def test_page_answers_a_query():
     assert not app.exception, [e.message for e in app.exception]
     html = " ".join(m.value for m in app.markdown)
     assert "Which model found what" in html and "Best passage" in html
+
+    # Filters reach every model: with one publisher chosen, no other one appears.
+    app.multiselect(key="archive.sources").set_value(["BBC News"]).run()
+    assert not app.exception, [e.message for e in app.exception]
+    results = " ".join(m.value for m in app.markdown if "result-list" in m.value or "matrix-wrap" in m.value)
+    assert "BBC News" in results and "Democracy Now" not in results
+
+    app.button(key="archive.evaluate").click().run()
+    assert not app.exception, [e.message for e in app.exception]
+    assert any("recall@5" in frame.value.columns for frame in app.dataframe)
 
 
 if __name__ == "__main__":

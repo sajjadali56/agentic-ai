@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 from archive_search.documents import Document
 
+DEFAULT_SIZE, DEFAULT_OVERLAP = 40, 10     # words; shared by the page, the CLI and the evaluation
+
 
 @dataclass(frozen=True)
 class Chunk:
@@ -21,6 +23,7 @@ class Chunk:
     index: int             # position of the chunk inside its document
     text: str
     metadata: dict
+    chunking: str = ""     # "size/overlap": chunk ids repeat between settings, so the store needs it
 
 
 def split_words(text: str, size: int, overlap: int) -> list[str]:
@@ -43,7 +46,7 @@ def split_words(text: str, size: int, overlap: int) -> list[str]:
     return windows
 
 
-def chunk_documents(documents: list[Document], size: int = 60, overlap: int = 15) -> list[Chunk]:
+def chunk_documents(documents: list[Document], size: int = DEFAULT_SIZE, overlap: int = DEFAULT_OVERLAP) -> list[Chunk]:
     chunks = []
     for document in documents:
         for index, text in enumerate(split_words(document.text, size, overlap)):
@@ -54,6 +57,7 @@ def chunk_documents(documents: list[Document], size: int = 60, overlap: int = 15
                     index=index,
                     text=text,
                     metadata=document.metadata,
+                    chunking=f"{size}/{overlap}",
                 )
             )
     return chunks

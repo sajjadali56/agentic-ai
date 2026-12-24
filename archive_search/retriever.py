@@ -2,7 +2,7 @@
 
 Every retriever is built from the same chunks and answers the same call:
 
-    retriever.search(query, top_k=5, one_per_document=True) -> list[Hit]
+    retriever.search(query, top_k=5, one_per_document=True, where=None) -> list[Hit]
 
 Because the page, the CLI and (later) a LangGraph node only depend on this
 contract, a new method (LSA today, BERT embeddings later) is just a new
@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from archive_search.chunking import Chunk
+from archive_search.filters import Filters
 
 
 @dataclass(frozen=True)
@@ -21,7 +22,7 @@ class Hit:
     chunk: Chunk
     score: float
     # Why this chunk scored what it did. BM25: term -> share of the score.
-    # LSA: topic label -> share of the cosine similarity.
+    # LSA: topic label -> share of the cosine similarity. Hybrid: parent and rank -> RRF share.
     contributions: dict[str, float]
 
 
@@ -29,7 +30,9 @@ class Retriever(Protocol):
     name: str
     chunks: list[Chunk]
 
-    def search(self, query: str, top_k: int = 5, one_per_document: bool = True) -> list[Hit]: ...
+    def search(
+        self, query: str, top_k: int = 5, one_per_document: bool = True, where: Filters | None = None
+    ) -> list[Hit]: ...
 
 
 def finalise(hits: list[Hit], top_k: int, one_per_document: bool) -> list[Hit]:

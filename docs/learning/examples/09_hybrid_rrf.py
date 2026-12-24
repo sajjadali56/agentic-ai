@@ -27,7 +27,7 @@ for key in ("bm25", "sbert"):
     hits = retriever.search(QUERY, top_k=8, min_score=spec.min_score) if spec.min_score else retriever.search(QUERY, top_k=8)
     rankings[spec.name] = [h.chunk.doc_id for h in hits]
 
-titles = {c.doc_id: c.metadata["title"][:58] for c in chunks}
+titles = {c.doc_id: c.metadata["title"].encode("ascii", "ignore").decode()[:58] for c in chunks}
 fused: dict[str, float] = {}
 for name, ranked in rankings.items():
     for rank, doc_id in enumerate(ranked, start=1):

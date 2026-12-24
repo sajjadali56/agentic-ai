@@ -1,0 +1,43 @@
+{
+  "about": [
+    "Hand-made ground truth for archive_search/evaluate.py: query -> ids in news.db that answer it.",
+    "Labelled by reading the articles, before running any retriever on these queries.",
+    "A 'Headlines for ...' digest counts as relevant when one of its headlines covers the topic.",
+    "kind: name = a person, company or case; meaning = everyday words, often not the article's own;",
+    "none = nothing in the archive answers it, so the best result is no result.",
+    "Articles with an id above labelled_up_to were never judged, so evaluation ignores them."
+  ],
+  "labelled_up_to": 1010,
+  "queries": [
+    {"query": "Jimmy Lai", "kind": "name", "relevant": [8, 49]},
+    {"query": "Anglo American spill in Chile", "kind": "name", "relevant": [43, 47]},
+    {"query": "Alex Pretti", "kind": "name", "relevant": [504, 509]},
+    {"query": "Jacky Liang", "kind": "name", "relevant": [495, 501, 506, 513, 517]},
+    {"query": "Zack Polanski", "kind": "name", "relevant": [1009, 1010]},
+    {"query": "Epstein files", "kind": "name", "relevant": [500, 501, 505, 509]},
+    {"query": "Howard Lutnick", "kind": "name", "relevant": [499, 501, 505]},
+    {"query": "legendary film star dies", "kind": "meaning", "relevant": [1, 12, 13, 14, 78]},
+    {"query": "workers trapped underground", "kind": "meaning", "relevant": [69, 72]},
+    {"query": "government websites hacked", "kind": "meaning", "relevant": [54, 91, 521]},
+    {"query": "infectious disease outbreak", "kind": "meaning", "relevant": [51, 84, 497, 517]},
+    {"query": "holiday truce in Ukraine", "kind": "meaning", "relevant": [2, 58]},
+    {"query": "wildfires in Australia", "kind": "meaning", "relevant": [53, 57]},
+    {"query": "infants freezing to death", "kind": "meaning", "relevant": [64, 494, 501, 519, 521]},
+    {"query": "people going hungry in South Sudan", "kind": "meaning", "relevant": [87, 494]},
+    {"query": "soldiers accused of murdering civilians in Afghanistan", "kind": "meaning", "relevant": [68, 71]},
+    {"query": "risky investments in retirement savings", "kind": "meaning", "relevant": [502, 521]},
+    {"query": "can my doctor prescribe marijuana", "kind": "meaning", "relevant": [73]},
+    {"query": "cleaner air in European cities", "kind": "meaning", "relevant": [62]},
+    {"query": "are homes in London getting cheaper", "kind": "meaning", "relevant": [619]},
+    {"query": "Somalis told to leave America", "kind": "meaning", "relevant": [39, 497]},
+    {"query": "birds moving north because of climate change", "kind": "meaning", "relevant": [617]},
+    {"query": "medicine for women after a miscarriage", "kind": "meaning", "relevant": [56]},
+    {"query": "shooting at a mosque", "kind": "meaning", "relevant": [516, 517]},
+    {"query": "unusually warm Christmas in Britain", "kind": "meaning", "relevant": [27]},
+    {"query": "purple giraffe", "kind": "none", "relevant": []},
+    {"query": "chocolate cake recipe", "kind": "none", "relevant": []},
+    {"query": "how to learn Python programming", "kind": "none", "relevant": []},
+    {"query": "Tour de France winner", "kind": "none", "relevant": []},
+    {"query": "volcano erupts in Iceland", "kind": "none", "relevant": []}
+  ]
+}
