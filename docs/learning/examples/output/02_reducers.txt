@@ -1,0 +1,2 @@
+without reducer: {'log': ['second ran']}
+with reducer:    {'log': ['start', 'first ran', 'second ran']}

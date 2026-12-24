@@ -25,7 +25,8 @@ cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook
 - `news_briefing/`: LangGraph package (state, nodes, routers, builder, RSS parser, SQLite storage). No Streamlit imports here.
 - `archive_search/`: RAG retrieval lab, no LLM; reads `news.db`. Shared front half (documents -> chunking), `text.py` (tokenizer + NLTK stemmers, for word-based models only), retrievers behind the `Retriever` protocol in `retriever.py`: `bm25.py` (sparse), `lsa.py` (TF-IDF + SVD), `embeddings.py` (BERT / Sentence-BERT via sentence-transformers, vectors cached in `.cache/embeddings/`). `catalog.py` lists every retriever (info-card text, `uses` settings, `build`, default `min_score`); the page and CLI are generated from it, so a new model = one `RetrieverSpec`.
 - `agent/`, `basics/`: early LangChain / Ollama experiments.
-- `docs/learning/handbook.tex`: LaTeX learning notes for every component; `handbook.pdf` is the built copy.
+- `docs/learning/handbook.tex`: study guide to agentic AI + map of this code (parts, chapters, "Check yourself" answers in an appendix); `handbook.pdf` is the built copy.
+- `docs/learning/examples/`: small runnable scripts the handbook includes via `\example{name}{caption}`, together with their saved output in `examples/output/`.
 
 ## Conventions
 
@@ -40,3 +41,4 @@ cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook
 - Never read or print `.env` (API keys).
 - Dense-model thresholds are model-specific (`RetrieverSpec.min_score`); never share one cosine threshold across models.
 - Before stating a model-behaviour claim in docs or UI text, measure it on the archive.
+- Handbook examples: when adding or changing one, run it and regenerate its `examples/output/*.txt` (command in `examples/README.md`); keep example files ASCII-only (pdflatex listings).

@@ -1,0 +1,5 @@
+paused with: {'question': 'Publish this?', 'draft': 'Summary: three new ceasefire stories'}
+next node:   ('approve',)
+saved state: {'draft': 'Summary: three new ceasefire stories', 'status': 'new'}
+resumed ->   {'draft': 'Summary: three new ceasefire stories', 'status': 'published'}
+checkpoints: 4

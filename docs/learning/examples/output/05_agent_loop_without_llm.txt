@@ -1,0 +1,6 @@
+think: use search_archive
+observe search_archive: Russian strikes kill at least 10 in Ukraine on eve of Christ | At least six killed in Zaporizhzhia by Russian attacks as Ky
+think: use count_words
+observe count_words: 26
+think: use final
+ANSWER: Found: Russian strikes kill at least 10 in Ukraine on eve of Christ | At least six killed in Zaporizhzhia by Russian attacks as Ky

@@ -1,0 +1,5 @@
+tokens: [['ceasefir', 'talk', 'resum'], ['ceasefir', 'collaps', 'strike'], ['footbal', 'final', 'tonight']]
+idf(ceasefire) = ln(1 + 1.5/2.5) = 0.4700
+idf(talks)     = ln(1 + 2.5/1.5) = 0.9808
+by hand:   {'d1': 1.4508, 'd2': 0.47}
+BM25Index: {'d1': 1.4508, 'd2': 0.47}

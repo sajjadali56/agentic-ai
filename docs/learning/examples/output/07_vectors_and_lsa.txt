@@ -1,0 +1,10 @@
+cos(q, [1,1,0]) = 1.0
+cos(q, [1,0,1]) = 0.5
+cos(q, [0,0,1]) = 0.0
+
+terms: ['apple', 'banana', 'car', 'engine', 'fruit', 'road', 'sweet', 'traffic', 'vehicle']
+cos('car', 'car vehicle road') = +1.000
+cos('car', 'car vehicle engine') = +1.000
+cos('car', 'vehicle road traffic') = +1.000
+cos('car', 'banana fruit sweet') = +0.000
+cos('car', 'apple fruit sweet') = -0.000

@@ -1,0 +1,4 @@
+invoke -> {'text': 'HELLO GRAPH!', 'steps': 2}
+stream (one update per node):
+   {'shout': {'text': 'HI', 'steps': 1}}
+   {'exclaim': {'text': 'HI!', 'steps': 2}}

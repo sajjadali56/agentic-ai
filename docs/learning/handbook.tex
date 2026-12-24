@@ -12,6 +12,7 @@
 \usepackage{xcolor}
 \usepackage{listings}
 \usepackage{booktabs}
+\usepackage{longtable}
 \usepackage{enumitem}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric}
@@ -45,6 +46,24 @@
 
 \newcommand{\file}[1]{\texttt{\color{ember}#1}}
 \newcommand{\code}[1]{\texttt{#1}}
+
+% ------------------------------------------------------------------ runnable examples
+% \example{01_state_nodes_edges}{Caption} prints examples/<name>.py and the real
+% output saved in examples/output/<name>.txt (regenerate: see examples/README.md).
+\lstdefinestyle{out}{
+  language={}, basicstyle=\ttfamily\footnotesize\color{white}, backgroundcolor=\color{ink},
+  frame=single, rulecolor=\color{ink}, breaklines=true, columns=fullflexible, keepspaces=true,
+  xleftmargin=4pt, framexleftmargin=4pt, showstringspaces=false
+}
+\newcommand{\example}[2]{%
+  \par\smallskip\noindent{\small\color{teal}\bfseries Example \texttt{\detokenize{#1}.py}}\enspace{\small\color{muted}#2}\par
+  \lstinputlisting{examples/#1.py}
+  \noindent{\small\color{muted}\bfseries Output}\par
+  \lstinputlisting[style=out]{examples/output/#1.txt}\par}
+
+\newtcolorbox{checkq}[1][Check yourself]{colback=white,colframe=ink!80,fonttitle=\bfseries,
+  title={#1},arc=2mm,boxrule=0.6pt}
+\newcommand{\answers}[1]{\par\noindent{\small\color{muted}Answers: Appendix~\ref{app:answers}, \S\ref{#1}.}}
 
 % ------------------------------------------------------------------ structure styling
 % Parts: a full page with a large label. Chapters: big ember number, title, rule.
@@ -104,17 +123,46 @@
 \part{Getting started}
 
 \chapter{How to use this handbook}
-This document explains every moving part of the project so that you can
-come back months later and pick it up quickly. Each chapter maps to real
-files; file names are highlighted like \file{news\_briefing/nodes.py}.
+This handbook is two things at once: a \textbf{study guide to agentic AI}, and a
+\textbf{map of this project's code}. Every concept is explained first in general,
+then shown in the project's real files (highlighted like \file{news\_briefing/nodes.py}),
+and wherever something is new, with a small \textbf{runnable example}.
 
-\begin{itemize}[nosep]
-  \item \textbf{Key idea} boxes hold the concept worth remembering.
-  \item \textbf{Gotcha} boxes hold mistakes that are easy to make.
-  \item \textbf{Try it} boxes hold small exercises to cement the idea.
-\end{itemize}
+\section{How each chapter works}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Concept] What the idea is and why it exists, independent of any library.
+  \item[In our code] Where the idea lives in this repository, with short excerpts.
+  \item[Example] A tiny script from \file{docs/learning/examples/}, printed together with the
+        output it actually produced. Run it yourself:\\
+        \code{pipenv run python docs/learning/examples/01\_state\_nodes\_edges.py}
+  \item[Boxes] \textbf{Key idea}: the thing to remember. \textbf{Gotcha}: an easy mistake.
+        \textbf{Try it}: an exercise. \textbf{Check yourself}: questions, with answers in
+        Appendix~\ref{app:answers}.
+\end{description}
 
-\noindent Update this file whenever you add a module (see Chapter~\ref{sec:newmodule}).
+\begin{idea}[Study tip: run, change, break]
+Reading an example teaches less than changing one line of it and predicting the
+new output before you run it. Every example is small enough to do this in a minute.
+\end{idea}
+
+\section{Suggested study path}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Week} & \textbf{Read} & \textbf{Do} \\
+\midrule
+1 & Ch.~\ref{ch:agentic}, \ref{ch:langgraph} & Run examples 01--05; change each one \\
+2 & Ch.~\ref{ch:news} & Break a feed URL; practise retry/skip/stop; add a reducer \\
+3 & Ch.~\ref{sec:rag1}, \ref{sec:rag2} & Run examples 06--07; the BM25 and LSA exercises \\
+4 & Ch.~\ref{sec:rag3}, \ref{ch:measure} & Examples 08--09; label 10 queries and score the four models \\
+5 & Ch.~\ref{ch:python}, \ref{ch:streamlit} & Add a small module of your own to the hub \\
+6+ & Part~V & Install Ollama; build the RAG agent of Ch.~\ref{ch:ragagent} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Keep this file current: whenever you add a module, add a chapter (see
+Chapter~\ref{sec:newmodule}).
 
 \section{Project map}
 \begin{lstlisting}[language={}]
@@ -148,6 +196,7 @@ Agentic-AI/
   tests/smoke_test.py    renders every page headlessly
   tests/test_archive_search.py  unit tests for the retrievers
   docs/learning/         this handbook
+    examples/            runnable scripts used in the chapters (+ output/)
 \end{lstlisting}
 
 \begin{idea}[Separation of concerns]
@@ -158,14 +207,147 @@ That is why the same graph also runs from the terminal with
 \end{idea}
 
 % =====================================================================
+\chapter{What is agentic AI?}\label{ch:agentic}
+
+\section{From a model to an agent}
+A \textbf{large language model (LLM)} is a function: text in, text out. It predicts
+the next \emph{token} (a word piece) again and again. On its own it cannot look
+anything up, remember yesterday or take actions. Everything ``agentic'' is built
+\emph{around} that function:
+\begin{center}
+\begin{tabular}{@{}lp{10.2cm}@{}}
+\toprule
+\textbf{Building block} & \textbf{What it adds} \\
+\midrule
+Messages & A conversation as a list of roles: \code{system} (rules), \code{user}, \code{assistant}, \code{tool}. \\
+Context window & The maximum number of tokens the model reads at once. Anything not in the window does not exist for the model. \\
+Tools & Functions the model may ask \emph{your code} to run (search, calculator, database, API). \\
+Memory & Short-term: the state of the current run or conversation thread. Long-term: a store that persists between runs. \\
+Knowledge (RAG) & Retrieve relevant documents and put them into the context window. \\
+Planning & Breaking a goal into steps and deciding what to do next. \\
+Guardrails & Limits: max steps, allowed tools, input and output checks, human approval. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Workflows vs agents}
+A useful distinction (popularised by Anthropic's essay \emph{Building effective agents}):
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Workflow] \emph{You} wrote the control flow. Code decides which step runs next;
+        LLMs (if any) fill in individual steps. Predictable, testable, cheap.
+  \item[Agent] The \emph{model} decides the control flow: which tool to call, whether to
+        continue, when it is done. Flexible, but less predictable and harder to test.
+\end{description}
+Real systems sit on a spectrum, and the best advice is to use the \emph{least} autonomy
+that solves the problem:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Level} & \textbf{Who chooses the next step} & \textbf{In this project} \\
+\midrule
+Plain code & your code & RSS parser, BM25 \\
+Workflow & your code, with fixed branches & News Briefing graph \\
+Workflow + human & your code, a human at checkpoints & \code{interrupt} on feed failure \\
+Router & an LLM picks one branch & (next: grade retrieved chunks) \\
+Tool-using agent & an LLM loops: think, call tool, observe & (planned: RAG agent, Ch.~\ref{ch:ragagent}) \\
+Multi-agent & several agents hand work to each other & (idea list, Ch.~\ref{ch:next}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{The agent loop}
+Almost every agent framework implements the same loop, often called
+\textbf{ReAct} (\emph{reason + act}, Yao et al.\ 2022):
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm,
+  s/.style={rectangle,rounded corners=3pt,draw=violet!60,fill=violetsoft,minimum height=9mm,
+            minimum width=24mm,font=\small\bfseries,align=center},
+  arr/.style={-{Stealth[length=2mm]},draw=muted}
+]
+\node[s] (think) {Think\\\scriptsize(LLM)};
+\node[s,right=of think] (act) {Act\\\scriptsize(call tool)};
+\node[s,right=of act] (obs) {Observe\\\scriptsize(tool result)};
+\node[s,below=7mm of act,fill=embersoft,draw=ember] (stop) {Answer\\\scriptsize(stop)};
+\draw[arr] (think) -- (act);
+\draw[arr] (act) -- (obs);
+\draw[arr] (obs.north) -- ++(0,5mm) -| node[pos=.25,above,font=\scriptsize]{add to scratchpad} (think.north);
+\draw[arr,dashed,draw=ember] (think.south) |- node[pos=.3,left,font=\scriptsize]{done, or step limit} (stop.west);
+\end{tikzpicture}
+\end{center}
+An illustrative trace for the question ``Is there any ceasefire news?'':
+\begin{lstlisting}[language={}]
+Thought:  I should search the archive.
+Action:   search_archive(query="ceasefire")
+Observe:  [1] Russian strikes kill at least 10 ... on eve of Christmas ceasefire
+Thought:  I have a relevant source. I can answer and cite it.
+Answer:   Yes: a Christmas ceasefire was announced, though strikes continued [1].
+\end{lstlisting}
+Chapter~\ref{ch:langgraph} builds this loop for real (Example~05), with a rule-based
+``brain'' in place of the LLM, so you can see the structure before adding a model.
+
+\begin{idea}[An agent is a loop with a stop condition]
+Remove the jargon and an agent is: a state (the scratchpad), a decision function (the LLM),
+a set of tools, and a loop that ends on ``final answer'' \emph{or} a step limit. LangGraph
+makes each of those parts explicit: state, nodes, edges, and a conditional edge back.
+\end{idea}
+
+\section{How this project maps to your study plan}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Study-plan phase} & \textbf{Concepts} & \textbf{Where you meet them here} \\
+\midrule
+1 Agent fundamentals & messages, tools, structured output & \file{agent/runner.py}, Ch.~\ref{ch:agents} \\
+2 Orchestration & nodes, edges, state, checkpoints, HITL & News Briefing, examples 01--05 \\
+3 RAG & chunking, embeddings, search, citations & Ask the Archive, examples 06--09 \\
+4 Software engineering & APIs, tests, config & \file{tests/}, Ch.~\ref{ch:next} ideas \\
+5 Production & evaluation, tracing, security & Ch.~\ref{ch:measure}, Ch.~\ref{ch:next} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{checkq}\label{q:agentic}
+\begin{enumerate}[nosep]
+  \item What is the difference between a workflow and an agent?
+  \item Name the four parts every agent loop needs.
+  \item Why does a step limit matter even if the model is good?
+  \item Where on the autonomy spectrum is the News Briefing graph, and why?
+\end{enumerate}
+\end{checkq}
+
+% =====================================================================
 \part{Orchestration with LangGraph}
 
-\chapter{LangGraph fundamentals}
+\chapter{LangGraph fundamentals}\label{ch:langgraph}
 
 LangGraph models an agent as a \emph{state machine}: a shared \textbf{state}
 dictionary flows through \textbf{nodes} (Python functions) connected by
 \textbf{edges}. Some edges are \emph{conditional}: a routing function inspects
 the state and picks the next node.
+
+\section{Why a graph, and not just a function?}
+A plain Python function can call steps in order. A graph earns its keep when you need:
+\begin{itemize}[nosep]
+  \item \textbf{Branches and loops} that are visible and drawable (retry, ask again, give up).
+  \item \textbf{Checkpoints}: the state saved after every step, so a run can pause for days and resume.
+  \item \textbf{Inspection}: ``which step are we on, and what did each step change?''
+  \item \textbf{Streaming}: progress updates per step for a UI.
+\end{itemize}
+These are exactly the things agents need: an agent is a loop whose next step is decided at
+run time, and which may have to wait for a human.
+
+\section{The smallest graph}
+\example{01_state_nodes_edges}{State, two nodes, fixed edges; \code{invoke} vs \code{stream}.}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[\code{StateGraph(State)}] Creates a builder whose shared state follows the \code{State} schema.
+  \item[\code{add\_node(name, fn)}] Registers a step. The function gets the state and returns changes.
+  \item[\code{add\_edge(a, b)}] After \code{a} finishes, run \code{b}. \code{START} and \code{END} are built-in markers.
+  \item[\code{compile()}] Checks the wiring (no dangling nodes) and returns a runnable graph.
+  \item[\code{invoke} vs \code{stream}] \code{invoke} returns the final state.
+        \code{stream(..., stream\_mode="updates")} yields what each node changed, as it happens.
+        \code{stream\_mode="values"} yields the full state after each step instead.
+\end{description}
 
 \section{State}
 Defined in \file{news\_briefing/state.py} as a \code{TypedDict}:
@@ -187,18 +369,26 @@ merges the changes into the state. By default a returned key
 \textbf{overwrites} the old value.
 \end{idea}
 
-\begin{gotcha}[Lists are overwritten, not appended]
-That is why the nodes write \code{"history": [*state.get("history", []), "..."]}:
-they copy the old list and add to it. The idiomatic alternative is a
-\emph{reducer}:
-\begin{lstlisting}
-from typing import Annotated
-import operator
-history: Annotated[list[str], operator.add]
-\end{lstlisting}
-With a reducer a node can simply return \code{\{"history": ["fetched BBC"]\}} and
-LangGraph appends it. \code{MessagesState} uses the same trick for chat messages.
+\begin{gotcha}[Keys outside the schema are silently dropped]
+If you pass \code{\{"succeed\_on": 3\}} into a graph whose \code{State} has no
+\code{succeed\_on} key, the value simply disappears; no error is raised. When a value
+``mysteriously'' is missing inside a node, check the schema first.
 \end{gotcha}
+
+\section{Reducers: how updates are merged}
+By default a returned key \textbf{overwrites} the old value. A \textbf{reducer} changes that
+rule for one key: LangGraph calls \code{reducer(old, new)} and stores the result.
+\example{02_reducers}{The same two nodes, with and without a reducer on \code{log}.}
+Without the reducer, \code{second} wiped out everything before it. The News Briefing nodes
+avoid that by copying the list by hand, \code{"history": [*state.get("history", []), "..."]}.
+With \code{Annotated[list[str], operator.add]}, a node can simply return
+\code{\{"history": ["fetched BBC"]\}}.
+
+\begin{idea}[Reducers are how chat memory works]
+\code{MessagesState} is just a state with \code{messages: Annotated[list, add\_messages]}.
+Every node returns only its \emph{new} messages and the reducer appends them (and
+replaces a message if the same id is returned again). Agents built on chat models use this.
+\end{idea}
 
 \section{Nodes}
 A node is any function \code{(state) -> dict}. Example from \file{nodes.py}:
@@ -227,6 +417,23 @@ may jump to. That is how it can draw the diagram on the \emph{How it works}
 tab without running anything.
 \end{idea}
 
+\section{Loops, retries and execution limits}
+A conditional edge may point \emph{back} to an earlier node. That is a loop, and loops are
+what turn a pipeline into something that can recover, retry or keep working until done.
+Every loop needs an exit, so always pair it with a counter.
+\example{03_retry_loop}{A flaky tool: retry until success, or give up after \code{MAX\_ATTEMPTS}.}
+Read \code{route()} as a policy: \emph{success} $\rightarrow$ end; \emph{limit reached}
+$\rightarrow$ \code{give\_up}; otherwise $\rightarrow$ try again. The News Briefing graph uses
+the same pattern, except that a \emph{human} chooses retry, skip or stop.
+
+\begin{gotcha}[Recursion limit]
+LangGraph has its own safety net: a run that exceeds the \emph{recursion limit} (number of
+super-steps) stops with \code{GraphRecursionError}. Older versions defaulted to 25; the
+installed version (1.3.6) defaults to 10{,}007, which in practice means ``no limit''. Set one
+per call with \code{graph.invoke(state, \{"recursion\_limit": 50\})}, and still prefer an
+explicit counter in your state: it gives a graceful exit instead of an exception.
+\end{gotcha}
+
 \section{Compiling and checkpointers}
 \begin{lstlisting}
 graph = builder.compile(checkpointer=InMemorySaver())
@@ -253,6 +460,23 @@ def resolve_issues(state):
         \code{interrupt(...)} now \emph{returns} the decision.
 \end{enumerate}
 
+\example{04_human_approval}{Pause for approval, inspect the saved state, resume on the same thread.}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[\code{get\_state(config)}] A snapshot of the thread: \code{.values} is the saved state,
+        \code{.next} is the node that will run on resume (here \code{('approve',)}).
+  \item[\code{get\_state\_history(config)}] Every checkpoint of the thread, newest first. Four here
+        (printed with their \code{step} number):
+\begin{lstlisting}[language={}]
+ 2  next=()               status='published'   after approve: done
+ 1  next=('approve',)     status='new'         after write_draft: paused here
+ 0  next=('write_draft',) draft not yet written
+-1  next=('__start__',)   the raw input
+\end{lstlisting}
+        A checkpoint is saved \emph{between} steps, so the paused node has none of its own: the run
+        resumes from checkpoint 1 and re-runs \code{approve}. Checkpoints are the basis of
+        ``time travel'': replaying or forking a run from an older one.
+\end{description}
+
 \begin{gotcha}[The interrupted node runs again from the top]
 On resume, LangGraph re-executes the whole node that called \code{interrupt},
 not just the line after it. Never put side effects (API calls, DB writes)
@@ -260,8 +484,50 @@ not just the line after it. Never put side effects (API calls, DB writes)
 Also: the same \code{thread\_id} must be used for the resume call.
 \end{gotcha}
 
+\section{Putting it together: the agent loop}\label{sec:agentloop}
+Chapter~\ref{ch:agentic} described the think $\rightarrow$ act $\rightarrow$ observe loop. Here it
+is as a real graph with real tools. One of them searches the news archive with the project's
+\code{BM25Index}. The ``brain'' (\code{decide}) is a few \code{if} statements so the run is
+deterministic; in a real agent it would be one LLM call that reads the scratchpad.
+\example{05_agent_loop_without_llm}{Think, act, observe, repeat, with a scratchpad reducer and a step limit.}
+Map each part to the concepts:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Agent concept} & \textbf{In the example} \\
+\midrule
+Scratchpad / short-term memory & \code{steps: Annotated[list[str], operator.add]} \\
+Decide (the LLM's job) & \code{decide()} picks a tool or \code{"final"} \\
+Tools & the \code{TOOLS} dict: \code{search\_archive}, \code{count\_words} \\
+Act + observe & \code{act()} runs the tool and appends what it returned \\
+Loop & \code{add\_edge("act", "decide")} \\
+Stop condition & \code{route()}: \code{"final"} \emph{or} \code{MAX\_STEPS} reached \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{tryit}
+\begin{enumerate}[nosep]
+  \item Example 01: add a third node \code{reverse} between the two. Predict the output first.
+  \item Example 02: remove the reducer but keep the logs by copying the list by hand, as \file{nodes.py} does.
+  \item Example 03: set \code{MAX\_ATTEMPTS = 2}. Which branch runs now?
+  \item Example 04: resume with \code{"no"}. Then use a new \code{thread\_id} for the resume call. What happens?
+  \item Example 05: add a third tool, \code{latest\_headline}, and make \code{decide} use it.
+\end{enumerate}
+\end{tryit}
+
+\begin{checkq}
+\begin{enumerate}[nosep]
+  \item What does a node return, and what does LangGraph do with it?
+  \item Why did the log lose \code{"first ran"} without a reducer?
+  \item What two things does \code{interrupt} need in order to resume later?
+  \item In Example 04, why are there four checkpoints?
+  \item Which line in Example 05 makes it a loop, and which function ends it?
+\end{enumerate}
+\end{checkq}
+
 % =====================================================================
-\chapter{The News Briefing graph}
+\chapter{The News Briefing graph}\label{ch:news}
 
 \begin{center}
 \begin{tikzpicture}[
@@ -298,6 +564,41 @@ Also: the same \code{thread\_id} must be used for the resume call.
 \end{center}
 \noindent Dashed edges are conditional; the orange node pauses for a human.
 
+\section{A run, step by step}
+The run starts from \code{\{"source\_index": 0, "stage": "next", "articles": [], "issues": [], "history": []\}}.
+Follow the state as it moves (5 feeds configured):
+\begin{center}
+\small
+\begin{tabular}{@{}rlll@{}}
+\toprule
+\textbf{Step} & \textbf{Node} & \textbf{What it changes} & \textbf{Router decides} \\
+\midrule
+1 & \code{fetch\_feed} & \code{feed\_xml} = BBC's RSS & (fixed edge) $\rightarrow$ parse \\
+2 & \code{parse\_feed} & \code{articles} = parsed items, \code{issues} = [] & no issues $\rightarrow$ save \\
+3 & \code{save\_results} & rows into SQLite, CSV export & \code{stage}=next $\rightarrow$ next\_source \\
+4 & \code{next\_source} & \code{source\_index} = 1 & not finished $\rightarrow$ fetch \\
+\multicolumn{4}{c}{\emph{\dots\ the same four steps for The Guardian, Democracy Now, Reuters, NPR \dots}} \\
+20 & \code{next\_source} & \code{source\_index} = 5 $\geq$ 5, \code{stage} = finish & $\rightarrow$ finish \\
+21 & \code{finish} & prints the history & $\rightarrow$ END \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{The failure path.} Suppose the Reuters feed returns HTML instead of RSS:
+\begin{enumerate}[nosep]
+  \item \code{parse\_feed} catches the XML error and returns \code{issues = ["Reuters parse failed: ..."]}.
+  \item \code{route\_after\_parse} sees issues $\rightarrow$ \code{resolve\_issues}.
+  \item \code{interrupt(\{...\})} pauses; Streamlit shows the callout and the retry/skip/stop radio buttons.
+  \item The human picks \emph{skip}: the node returns \code{source\_index + 1} and \code{stage = "next"}.
+  \item \code{route\_after\_resolve} $\rightarrow$ \code{fetch\_feed} for NPR, and the loop continues.
+\end{enumerate}
+
+\begin{idea}[Errors are data, not exceptions]
+No node raises. Failures become values in the state (\code{issues}), and a router decides what
+to do with them. That makes recovery a visible part of the graph instead of hidden
+\code{try}/\code{except} logic, and it is exactly how agent tool errors should be handled too.
+\end{idea}
+
 \section{File by file}
 \begin{description}[style=nextline,leftmargin=1.2em]
   \item[\file{sources.py}] The list of feeds. Add a dict with \code{name} and \code{url} to add a publisher.
@@ -317,8 +618,22 @@ Also: the same \code{thread\_id} must be used for the resume call.
   \item Add a broken URL to \file{sources.py}, refresh in the UI and practise retry/skip/stop.
   \item Convert \code{history} to a reducer (\code{Annotated[list[str], operator.add]}) and simplify every node.
   \item Teach \code{parse\_feed} to also read Atom \code{<entry>} elements.
+  \item \textbf{Find the dead branch.} \code{route\_after\_save} can go to \code{previous\_source} when
+        \code{stage == "previous"}, but no node ever sets that stage before \code{save\_results}.
+        Prove it by adding a \code{print} to \code{previous\_source} and running all feeds. Then either
+        delete the branch or add a way to reach it (for example, a human choice ``go back'').
+  \item \code{finish} saves \code{state["articles"]} again. Why does that not create duplicate rows?
 \end{enumerate}
 \end{tryit}
+
+\begin{checkq}
+\begin{enumerate}[nosep]
+  \item Which state key decides whether the run goes to \code{resolve\_issues}?
+  \item What does choosing \emph{skip} change in the state?
+  \item Why can the same graph run in the terminal and in Streamlit?
+  \item What stops the graph from looping forever over the feeds?
+\end{enumerate}
+\end{checkq}
 
 % =====================================================================
 \part{Retrieval: the R in RAG}
@@ -462,6 +777,23 @@ $b=0.75$ & length damping: the same match counts more in a short chunk \\
 The page shows each result's score \emph{split by term} (\code{Hit.contributions}),
 and the \emph{Inspect the index} tab shows $n_t$ and idf for your query terms. Use them.
 
+\section{Worked example: BM25 by hand}
+Three one-line chunks, query ``ceasefire talks''. All chunks have 3 terms after tokenizing,
+so $|D| = \text{avgdl}$, the length factor is exactly 1, and each matching term (with
+$f=1$) contributes just its idf:
+\[
+\frac{1\cdot(1.5+1)}{1+1.5\cdot 1}=1
+\quad\Rightarrow\quad
+\text{part}(t)=\mathrm{idf}(t)
+\]
+``ceasefir'' is in 2 of 3 chunks: $\mathrm{idf}=\ln(1+\tfrac{1.5}{2.5})=0.4700$.
+``talk'' is in 1 of 3: $\mathrm{idf}=\ln(1+\tfrac{2.5}{1.5})=0.9808$.
+So d1 scores $0.4700+0.9808=1.4508$, d2 scores $0.4700$, d3 is never scored.
+The script checks this against the real \code{BM25Index}:
+\example{06_bm25_by_hand}{The numbers above, computed by hand and by the library code.}
+Note how \emph{talks} (rarer) is worth twice as much as \emph{ceasefire} (commoner). That is
+idf at work: the word that separates d1 from d2 is the informative one.
+
 \section{Citations and the extractive answer}
 Each \code{Hit} carries its chunk and the chunk carries the source metadata, so
 every passage is shown with a numbered citation \code{[n]} and a link. The ``Best
@@ -499,6 +831,16 @@ combine both (\emph{hybrid search}).
   \item \textbf{Generation}: replace the extractive answer node with an LLM that must
         cite \code{[n]} for every claim.
 \end{enumerate}
+
+\begin{checkq}
+\begin{enumerate}[nosep]
+  \item In one sentence each: what does RAG change, and what does fine-tuning change?
+  \item Why must the query go through the same \code{tokenize()} as the documents?
+  \item A term appears in every chunk. What is its idf, roughly, and why?
+  \item What is the trade-off when you make chunks smaller?
+  \item Why does BM25 never return a chunk that shares no term with the query?
+\end{enumerate}
+\end{checkq}
 
 % =====================================================================
 \chapter{RAG step 2: sparse vs dense retrieval (LSA)}\label{sec:rag2}
@@ -561,6 +903,23 @@ normalises every chunk vector to unit length once, so at search time the cosine
 is a single matrix product, \code{self.vectors @ q}. The sum form also gives
 explainability for free: the term $\hat q_i\,\hat d_i$ is topic $i$'s share of the
 score. That is what the topic pills on each LSA result show.
+
+\paragraph{Worked example.} Let the three slots mean \emph{(ceasefire, talks, football)}
+and the query be $\mathbf q=(1,1,0)$:
+\begin{itemize}[nosep]
+  \item $(1,1,0)$: same direction, $\cos=\frac{2}{\sqrt2\sqrt2}=1$.
+  \item $(1,0,1)$: shares one of two words, $\cos=\frac{1}{\sqrt2\sqrt2}=0.5$.
+  \item $(0,0,1)$: nothing in common, $\cos=0$.
+\end{itemize}
+Length does not matter: $(5,5,0)$ also scores 1. That is why a long article does not win just
+by repeating words, which is a different fix for the problem BM25 handles with $b$.
+
+\example{07_vectors_and_lsa}{Cosine by hand, then LSA with 2 topics on five tiny texts.}
+The second half is LSA in miniature. ``vehicle road traffic'' never contains ``car'', yet it
+scores $+1.000$ against the query \emph{car}: SVD put \emph{car}, \emph{vehicle}, \emph{road}
+on one topic because they co-occur, and the fruit texts on the other. With only 2 topics
+every vehicle text collapses onto the \emph{same} direction, so they all tie at 1.0. That is
+the ``too few topics blurs everything'' effect from the gotcha below, in its purest form.
 
 \section{LSA in three steps}
 \paragraph{1. TF-IDF.} Build the chunk $\times$ term matrix $X$. Each cell is
@@ -643,6 +1002,16 @@ On the real archive (141 articles, 338 chunks) LSA behaved exactly as the theory
         \file{catalog.py}. If the page and the CLI pick it up with no other change, the interface works.
 \end{enumerate}
 \end{tryit}
+
+\begin{checkq}
+\begin{enumerate}[nosep]
+  \item What is the difference between a sparse and a dense vector? Give one example of each from this project.
+  \item Why does \file{lsa.py} normalise vectors once at build time?
+  \item How can LSA match a chunk that shares no word with the query?
+  \item Why must LSA use \code{transform}, never \code{fit}, on the query?
+  \item Why does a dense retriever need a threshold when BM25 does not?
+\end{enumerate}
+\end{checkq}
 
 % =====================================================================
 \chapter{RAG step 3: neural embeddings (BERT and Sentence-BERT)}\label{sec:rag3}
@@ -809,18 +1178,93 @@ find the nearest ones to a query vector quickly.
 \end{enumerate}
 \end{tryit}
 
-\section{Where this is heading}
+\begin{checkq}
 \begin{enumerate}[nosep]
-  \item \textbf{Hybrid search}: combine BM25 and Sentence-BERT ranks (reciprocal rank fusion).
-  \item \textbf{Vector store}: persist vectors in Chroma; filter by publisher or date.
-  \item \textbf{LangGraph}: \code{retrieve -> grade -> answer}, with a conditional edge when nothing is relevant.
-  \item \textbf{Generation}: an LLM writes the answer from the retrieved chunks and cites them as \code{[n]}.
+  \item BERT and Sentence-BERT share an architecture. What makes Sentence-BERT good at search?
+  \item What is mean pooling, and why is it needed?
+  \item Why do BERT models not use the stemmers from \file{text.py}?
+  \item Why are chunk vectors cached on disk but query vectors are not?
+  \item Give one query type where BM25 can beat Sentence-BERT.
 \end{enumerate}
+\end{checkq}
+
+% =====================================================================
+\chapter{Measuring and combining retrievers}\label{ch:measure}
+\noindent{\small\color{muted}Status: examples only (08, 09). Not yet in the app; Chapter~\ref{ch:next}
+suggests building it.}
+
+So far you have \emph{looked} at results and judged them. That does not scale, and it is
+easy to fool yourself. This chapter shows how retrieval is \emph{measured}, and how two
+retrievers can be \emph{combined}.
+
+\section{A labelled query set}
+Evaluation needs ground truth: for each test query, which chunks (or articles) are relevant.
+For this project, 15--30 queries labelled by hand are enough to compare the four models:
+\begin{lstlisting}[language={}]
+query                     relevant article ids
+ceasefire talks           news-12, news-40, news-77
+holiday celebrations      news-5, news-88
+chip export controls      news-131
+\end{lstlisting}
+Write queries the way a user would, include a few with synonyms (where BM25 should struggle),
+and a few with rare names (where dense models may struggle).
+
+\section{Four metrics}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Precision@k] Of the top $k$ results, what fraction is relevant? ``How much noise did I read?''
+  \item[Recall@k] Of all relevant items, what fraction appears in the top $k$? ``What did I miss?''
+        For RAG, recall matters most: the LLM cannot cite what was never retrieved.
+  \item[Reciprocal rank (MRR)] $1/\text{rank}$ of the \emph{first} relevant result, averaged over
+        queries. Rewards getting one good answer to the top.
+  \item[nDCG@k] Rewards relevant results more the higher they are:
+        $\mathrm{DCG}=\sum_{i} \frac{\mathrm{rel}_i}{\log_2(i+1)}$, divided by the best possible DCG
+        so it lies in $[0,1]$.
+\end{description}
+\example{08_retrieval_metrics}{One query with relevant items \{A, C\}; two systems' rankings.}
+Both systems return the same five items. Only the \emph{order} differs, and every metric
+punishes system 2 for burying the relevant items.
+
+\begin{idea}[Measure before you tune]
+Changing chunk size, the stemmer, the number of LSA topics or the Sentence-BERT threshold
+should be decided by recall@5 on your labelled set, not by eyeballing one query.
+This is the habit that separates a demo from a system.
+\end{idea}
+
+\section{Hybrid search with Reciprocal Rank Fusion}
+BM25 is great at exact names; Sentence-BERT is great at meaning. \textbf{Hybrid search}
+uses both. Their raw scores are on different scales (BM25 $\approx$ 0--10, cosine $-1$ to 1),
+so instead of adding scores, \textbf{Reciprocal Rank Fusion} (Cormack et al.\ 2009) adds
+\emph{rank-based} scores:
+\[
+\mathrm{RRF}(d)=\sum_{r\,\in\,\text{retrievers}}\frac{1}{k+\mathrm{rank}_r(d)},\qquad k=60
+\]
+An item found by both retrievers collects two terms and rises to the top; an item found by
+only one still counts. The constant $k$ damps the gap between rank 1 and rank 2.
+\example{09_hybrid_rrf}{BM25 and Sentence-BERT fused on the real archive.}
+The top two articles were ranked \#1 and \#2 by \emph{both} retrievers, so they score about
+twice as much as anything found by only one. Hybrid search is the default in most production
+RAG systems.
+
+\begin{tryit}
+\begin{enumerate}[nosep]
+  \item Label 10 queries against your archive. Compute recall@5 for each of the four models.
+  \item Change $k$ in Example 09 from 60 to 1. What happens to items found by only one retriever?
+  \item Add LSA as a third list in Example 09. Does the top 5 change?
+\end{enumerate}
+\end{tryit}
+
+\begin{checkq}
+\begin{enumerate}[nosep]
+  \item For RAG, why is recall usually more important than precision?
+  \item Why can't you simply add a BM25 score and a cosine similarity?
+  \item In Example 08, why is system 2's reciprocal rank 0.5?
+\end{enumerate}
+\end{checkq}
 
 % =====================================================================
 \part{Building the app}
 
-\chapter{Streamlit: how the UI works}
+\chapter{Streamlit: how the UI works}\label{ch:streamlit}
 
 \section{The rerun model}
 Streamlit re-executes the \emph{whole script} from top to bottom on every
@@ -872,6 +1316,31 @@ graph drawn on the \emph{How it works} tab). \code{@st.cache\_data} caches
 serialisable return values such as DataFrames. Do \emph{not} cache the graph
 that holds a user's run; that belongs in \code{session\_state}.
 
+\paragraph{Cache keys are the function arguments.} In \file{views/archive.py}:
+\begin{lstlisting}
+@st.cache_resource(show_spinner=False)
+def get_retriever(key, size, overlap, db_version, options): ...
+
+options = tuple((name, settings[name]) for name in spec.uses)
+get_retriever(spec.key, chunk_size, overlap, news_db_mtime, options)
+\end{lstlisting}
+Every distinct argument tuple is a separate cache entry. Passing the database's modification
+time as \code{db\_version} means new articles automatically invalidate the indexes, and passing
+only the settings in \code{spec.uses} means moving the stemmer slider rebuilds BM25 and LSA but
+never re-embeds the archive with BERT. Arguments must be hashable, hence a tuple, not a dict.
+
+\section{Widgets, keys and callbacks}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Keys] A widget created with \code{key="archive.query"} stores its value in
+        \code{st.session\_state} under that key, so other code (and tests) can read or set it.
+  \item[Callbacks] \code{on\_change=use\_example} runs \emph{before} the rerun, only when that
+        widget changed. The example pills use it to fill the search box without overwriting
+        what you typed on every rerun, a bug that an \code{if picked:} check would cause.
+  \item[Keyed containers] \code{st.container(key="modcard-news")} gets the CSS class
+        \code{st-key-modcard-news}. \file{styles.py} uses that to style real widgets (the
+        clickable title and button on the home cards) as one card.
+\end{description}
+
 \section{Testing}
 \file{tests/smoke\_test.py} uses \code{streamlit.testing.v1.AppTest} to execute
 every registered page without a browser:
@@ -898,9 +1367,129 @@ Module(key="chat", title="Local Chat", emoji="(any emoji)",
 \end{enumerate}
 
 % =====================================================================
+\chapter{Python patterns used in this codebase}\label{ch:python}
+Agent code is ordinary Python. These are the language features this project leans on,
+each with the place it is used, so that reading the source never stops on syntax.
+
+\section{Describing data}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[\code{TypedDict}] A dict with declared keys and types, checked by your editor but still a
+        plain dict at run time. LangGraph state uses it (\file{news\_briefing/state.py}).
+        \code{total=False} makes every key optional.
+\begin{lstlisting}
+class Article(TypedDict):
+    source: str
+    title: str
+\end{lstlisting}
+  \item[\code{@dataclass(frozen=True)}] A small class with an auto-generated \code{\_\_init\_\_},
+        \code{\_\_repr\_\_} and \code{\_\_eq\_\_}; \code{frozen} forbids changing fields after creation.
+        Used for \code{Module}, \code{Chunk}, \code{Hit}, \code{RetrieverSpec}. Immutable objects are
+        safe to share between cached indexes and users.
+\begin{lstlisting}
+@dataclass(frozen=True)
+class Hit:
+    chunk: Chunk
+    score: float
+    contributions: dict[str, float]
+\end{lstlisting}
+        Mutable defaults need \code{field(default\_factory=...)}, as in \code{tags} on \code{Module}.
+  \item[\code{Literal}] ``One of these exact values'': \code{Literal["live", "beta", "planned"]}.
+        LangGraph reads router \code{Literal}s to draw the graph.
+  \item[\code{Annotated}] A type plus extra information. LangGraph reads the extra part as a reducer:
+        \code{Annotated[list[str], operator.add]}.
+  \item[Pydantic \code{BaseModel}] Like a dataclass, but \emph{validates} at run time and converts to and
+        from JSON. Ideal for LLM output (\file{agent/runner.py}), because models make mistakes.
+\end{description}
+
+\section{Interfaces without inheritance: \texttt{Protocol}}
+\begin{lstlisting}
+class Retriever(Protocol):
+    name: str
+    chunks: list[Chunk]
+    def search(self, query, top_k=5, one_per_document=True) -> list[Hit]: ...
+\end{lstlisting}
+\code{BM25Index}, \code{LSAIndex} and \code{EmbeddingIndex} never mention \code{Retriever}; they
+simply have the right attributes. Type checkers accept them anywhere a \code{Retriever} is
+expected. This is \emph{structural typing} (``duck typing'', checked statically).
+
+\section{Functions as values}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Closures] \code{get\_normaliser(stemmer)} returns an inner function that remembers
+        \code{stem}. Each call builds a normaliser specialised to one stemmer.
+  \item[Callable classes] \code{Tokenizer} defines \code{\_\_call\_\_}, so an instance can be called like a
+        function. It is a class rather than a lambda because scikit-learn must \emph{pickle} the
+        fitted \code{TfidfVectorizer}, and lambdas cannot be pickled.
+  \item[\code{@lru\_cache}] Remembers return values by argument. \code{load\_model} keeps loaded
+        transformer models; the normaliser caches stems of repeated words.
+  \item[Lambdas in data] \code{RetrieverSpec.build=lambda chunks, stemmer, **\_: BM25Index(...)}.
+        \code{**\_} swallows settings that a retriever does not use.
+\end{description}
+
+\section{Resources and laziness}
+\begin{description}[style=nextline,leftmargin=1.2em]
+  \item[Context managers] \code{with sqlite3.connect(path) as connection:} commits on success and
+        rolls back on error; \code{with st.sidebar:} sends widgets to the sidebar.
+  \item[Lazy imports] \code{\_bert()} imports \file{embeddings.py} (and so PyTorch) only when BERT is
+        actually built, so the CLI with \code{-m bm25} starts in a fraction of a second.
+  \item[Generators] \code{search\_results(\{...\} for hit in hits)} passes a generator: items are
+        produced one by one, never stored as a list.
+  \item[\code{dict.fromkeys(items)}] Removes duplicates while keeping order, used for query terms.
+  \item[\code{pathlib}] \code{Path(\_\_file\_\_).resolve().parent / "news.db"} builds paths that work
+        from any working directory and on any OS.
+\end{description}
+
+\begin{checkq}
+\begin{enumerate}[nosep]
+  \item Why is \code{Tokenizer} a class and not a lambda?
+  \item What does \code{frozen=True} protect against when objects are cached and shared?
+  \item What is the difference between a \code{TypedDict} and a Pydantic model at run time?
+\end{enumerate}
+\end{checkq}
+
+% =====================================================================
 \part{Toward LLM agents}
 
-\chapter{Agents and structured output (\texttt{agent/runner.py})}
+\chapter{Tools, structured output and prebuilt agents}\label{ch:agents}
+\noindent{\small\color{muted}Status: concepts and \file{agent/runner.py}. Needs an LLM to run;
+see Chapter~\ref{ch:ollama} for free options.}
+
+\section{Tool calling, message by message}
+An LLM cannot run code. ``Tool calling'' means: you describe functions to the model, the
+model replies with a \emph{request} to call one, \emph{your code} runs it, and you send the
+result back. With LangChain:
+\begin{lstlisting}
+from langchain_core.tools import tool
+
+@tool
+def search_archive(query: str) -> str:
+    """Search the news archive and return the top headlines."""
+    hits = INDEX.search(query, top_k=3)
+    return "\n".join(h.chunk.metadata["title"] for h in hits)
+
+llm_with_tools = llm.bind_tools([search_archive])
+\end{lstlisting}
+\code{@tool} turns the signature and docstring into a JSON schema the model reads, so
+\textbf{the docstring is a prompt}: write it for the model. The conversation then looks like this:
+\begin{lstlisting}[language={}]
+HumanMessage   "Any ceasefire news?"
+AIMessage      content=""  tool_calls=[{name: "search_archive",
+                                         args: {query: "ceasefire"}, id: "call_1"}]
+ToolMessage    tool_call_id="call_1"  content="Russian strikes kill ... ceasefire\n..."
+AIMessage      "Yes. A Christmas ceasefire was announced, but strikes continued [1]."
+\end{lstlisting}
+The loop (model $\rightarrow$ tools $\rightarrow$ model $\rightarrow$ \dots) is exactly Example~05,
+with the LLM as \code{decide}. In LangGraph the prebuilt pieces are \code{ToolNode} (runs the
+requested tools) and \code{tools\_condition} (routes to the tools if the last message has
+\code{tool\_calls}, otherwise to \code{END}).
+
+\begin{gotcha}[Tools are an attack surface]
+The model chooses the arguments. Validate them, never pass them to a shell or SQL string, and
+keep dangerous tools (delete, send, pay) behind a human approval step, which is exactly what
+\code{interrupt} is for.
+\end{gotcha}
+
+\section{Structured output}
+Free text is hard for code to use. Ask for a schema instead:
 \begin{lstlisting}
 class ResearchResponse(BaseModel):
     topic: str
@@ -923,8 +1512,117 @@ so the UI can render fields rather than parse free text.
 \code{if \_\_name\_\_ == "\_\_main\_\_":} before importing it from a Streamlit page.
 \end{gotcha}
 
+\noindent For a single call without an agent loop, \code{llm.with\_structured\_output(ResearchResponse)}
+returns a validated object directly.
+
+\begin{checkq}
+\begin{enumerate}[nosep]
+  \item Who actually executes a tool: the model or your code?
+  \item Why is a tool's docstring important?
+  \item What do \code{ToolNode} and \code{tools\_condition} each do?
+  \item Why validate LLM output with Pydantic rather than trusting it?
+\end{enumerate}
+\end{checkq}
+
 % =====================================================================
-\chapter{Roadmap: local LLMs with Ollama}
+\chapter{Design: the full RAG agent}\label{ch:ragagent}
+\noindent{\small\color{muted}Status: design sketch for the next project. Not in the repository yet.}
+
+Everything so far comes together here: the retrievers of Part~III, the graph patterns of
+Part~II, and an LLM for the parts that need language. This design is often called
+\emph{corrective} or \emph{self-reflective} RAG: the agent checks its own retrieval before answering.
+
+\begin{center}
+\begin{tikzpicture}[
+  node distance=8mm and 14mm,
+  box/.style={rectangle,rounded corners=3pt,draw=ink!25,fill=white,minimum width=27mm,minimum height=8mm,font=\small\ttfamily},
+  llm/.style={box,draw=violet,fill=violetsoft},
+  term/.style={circle,fill=ink,text=white,font=\scriptsize\bfseries,minimum size=9mm},
+  arr/.style={-{Stealth[length=2.2mm]},draw=muted},
+  cond/.style={arr,dashed,draw=ember}
+]
+\node[term] (s) {START};
+\node[box,right=of s] (ret) {retrieve};
+\node[box,right=of ret] (grade) {grade};
+\node[llm,right=of grade] (gen) {generate};
+\node[term,right=of gen] (e) {END};
+\node[llm,below=of grade] (rew) {rewrite\_query};
+\node[box,below=of gen] (idk) {say\_unknown};
+\draw[arr] (s) -- (ret);
+\draw[arr] (ret) -- (grade);
+\draw[cond] (grade) -- node[above,font=\scriptsize]{relevant} (gen);
+\draw[cond] (grade) -- node[left,font=\scriptsize]{weak} (rew);
+\draw[arr] (rew) -| (ret);
+\draw[cond] (grade) -- node[above,sloped,font=\scriptsize]{gave up} (idk);
+\draw[arr] (gen) -- (e);
+\draw[arr] (idk) -| (e);
+\end{tikzpicture}
+\end{center}
+\noindent Violet nodes need an LLM. The rest you can build today.
+
+\section{State and nodes}
+\begin{lstlisting}
+class RagState(TypedDict):
+    question: str
+    query: str                     # may be rewritten
+    hits: list[Hit]                # from any Retriever (catalog.py)
+    attempts: int
+    answer: str
+
+def retrieve(state):               # no LLM: Sentence-BERT or hybrid RRF
+    return {"hits": RETRIEVER.search(state["query"], top_k=5)}
+
+def grade(state) -> Literal["generate", "rewrite_query", "say_unknown"]:   # a router
+    # Start rule-based; later an LLM judges relevance chunk by chunk.
+    good = [h for h in state["hits"] if h.score >= 0.4]
+    if good:
+        return "generate"
+    return "say_unknown" if state["attempts"] >= 2 else "rewrite_query"
+\end{lstlisting}
+
+\section{The generation prompt}
+Grounding is enforced by the prompt and checked afterwards:
+\begin{lstlisting}[language={}]
+System: Answer ONLY from the numbered sources below. Cite every claim as [n].
+        If the sources do not contain the answer, say "I don't know".
+Sources:
+[1] BBC News: Russian strikes kill at least 10 in Ukraine on eve of ...
+[2] The Guardian: At least six killed in Zaporizhzhia by Russian attacks ...
+Question: Is there a ceasefire in Ukraine?
+\end{lstlisting}
+A cheap automatic check after generation: every \code{[n]} in the answer must refer to a
+source that exists, and an answer with no citations is rejected.
+
+\begin{idea}[Why build it this way]
+Each risky step gets a guard: weak retrieval $\rightarrow$ rewrite (bounded by \code{attempts});
+nothing found $\rightarrow$ an honest ``I don't know''; generation $\rightarrow$ forced citations.
+This is the difference between a chatbot that sounds right and a system you can trust.
+\end{idea}
+
+% =====================================================================
+\chapter{Roadmap: local and free LLMs}\label{ch:ollama}
+
+\section{Free ways to get an LLM}
+\begin{center}
+\small
+\begin{tabular}{@{}p{3cm}p{7.2cm}p{4.2cm}@{}}
+\toprule
+\textbf{Option} & \textbf{How} & \textbf{LangChain package} \\
+\midrule
+Ollama (local) & install Ollama, \code{ollama pull <model>}; free, offline, private & \code{langchain-ollama} \\
+Google Gemini API & API key from Google AI Studio; free tier with rate limits & \code{langchain-google-genai} \\
+Groq & free tier, very fast open models & \code{langchain-groq} \\
+OpenRouter & some models free; OpenAI-compatible API & \code{langchain-openai} (\code{base\_url}) \\
+Hugging Face & Inference Providers, small monthly free credit & \code{langchain-huggingface} \\
+Google Colab & free GPU notebook (what you used before) & any \\
+\bottomrule
+\end{tabular}
+\end{center}
+Free tiers and model lists change often; check each provider's current limits. For learning,
+a small local model (1--4B parameters) is plenty and runs on a laptop CPU, slowly. See
+\code{ollama.com/library} for current small models.
+
+\section{Steps}
 \begin{enumerate}
   \item \textbf{Install}: \code{ollama pull llama3.2} and
         \code{pipenv install langchain-ollama}.
@@ -955,10 +1653,46 @@ graph = builder.compile(checkpointer=InMemorySaver())
 \end{enumerate}
 
 % =====================================================================
+\chapter{What to build next}\label{ch:next}
+Each idea is a small, self-contained project that fits the hub as a new module (or extends
+Ask the Archive). They are ordered so that each builds on the previous ones.
+
+\begin{center}
+\small
+\begin{tabular}{@{}p{3.6cm}p{6.6cm}cc@{}}
+\toprule
+\textbf{Project} & \textbf{What it teaches} & \textbf{Phase} & \textbf{LLM?} \\
+\midrule
+Evaluation tab & Labelled queries; recall@k, MRR, nDCG per model (Ch.~\ref{ch:measure}) & 3 & no \\
+Hybrid retriever & RRF as a 5th \code{RetrieverSpec}; does it beat both parents? & 3 & no \\
+Reranker & Cross-encoder re-scores the top 20 (\code{cross-encoder/ms-marco-MiniLM-L-6-v2}) & 3 & no \\
+Vector store & Chroma: persist vectors, metadata filters (publisher, date) & 3 & no \\
+Persistent graph memory & \code{SqliteSaver}: resume a paused News run after a restart & 2 & no \\
+Scheduled collection & Run the News graph on a timer; human review queue & 2 & no \\
+Local chat (LLM Lab) & Ollama, \code{MessagesState}, streaming tokens & 1 & yes \\
+News agent with tools & \code{bind\_tools}, \code{ToolNode}: search, count, summarise & 1--2 & yes \\
+RAG agent & Ch.~\ref{ch:ragagent}: grade, rewrite, cited answers & 3 & yes \\
+Daily digest & LLM summarises today's articles per topic; human approves before saving & 2 & yes \\
+Supervisor multi-agent & A router agent delegates to ``search'' and ``summarise'' sub-agents & 2 & yes \\
+MCP server & Expose \code{search\_archive} as an MCP tool any client can call & 5 & no \\
+FastAPI backend & The archive search as a REST API with tests & 4 & no \\
+Tracing & LangSmith or Langfuse: see every step, token and latency & 5 & yes \\
+Prompt-injection drill & Plant ``ignore your instructions'' in a fake article; does the agent obey? & 5 & yes \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{idea}[Suggested order]
+Do the first two rows now: they need no LLM and make every later decision measurable.
+Then the reranker, then install Ollama and build the LLM Lab chat, the news agent and the RAG
+agent, in that order.
+\end{idea}
+
+% =====================================================================
 \appendix
 
 \chapter{Glossary}
-\begin{tabular}{@{}p{3.4cm}p{11.6cm}@{}}
+\begin{longtable}{@{}p{3.4cm}p{11.6cm}@{}}
 \toprule
 State & Shared dict that flows through the graph. \\
 Node & Function \code{state -> partial update}. \\
@@ -985,8 +1719,196 @@ Lemmatisation & Mapping a word to its dictionary form using a vocabulary. \\
 WordPiece & BERT's sub-word tokenizer: rare words are split into known pieces. \\
 Mean pooling & Averaging token vectors into one vector for a whole text. \\
 Contrastive learning & Training that pulls matching pairs together and pushes others apart. \\
-Anisotropy & All vectors pointing roughly the same way; why plain BERT's cosines bunch up. \\
+Anisotropy & All vectors pointing roughly the same way; why all chunks look alike to plain BERT. \\
+\midrule
+Token & The unit an LLM reads and writes: a word or a piece of one. \\
+Context window & The maximum number of tokens a model can read at once. \\
+Agent & A system where the model decides the next step (which tool, when to stop). \\
+Workflow & A system where your code decides the steps; models only fill them in. \\
+Tool calling & The model asks your code to run a described function and gets the result back. \\
+ReAct & The reason-then-act loop: think, call a tool, observe, repeat. \\
+Scratchpad & The running record of thoughts, actions and observations in an agent's state. \\
+Recursion limit & LangGraph's cap on super-steps per run; raises \code{GraphRecursionError}. \\
+Grounding & Making an answer depend only on retrieved sources, with citations. \\
+Hallucination & A fluent but unsupported or false statement from a model. \\
+Precision / recall@k & Share of the top $k$ that is relevant / share of the relevant found in the top $k$. \\
+MRR & Mean reciprocal rank: $1/\text{rank}$ of the first relevant result, averaged over queries. \\
+nDCG & Ranking quality that rewards relevant results more the higher they appear. \\
+Hybrid search & Combining sparse (keyword) and dense (embedding) retrieval. \\
+RRF & Reciprocal Rank Fusion: $\sum 1/(k+\text{rank})$ over retrievers. \\
+Reranker & A slower, more accurate model (cross-encoder) that re-scores the top results. \\
+Vector database & A store that finds the nearest vectors to a query quickly (Chroma, Qdrant, \dots). \\
+MCP & Model Context Protocol: a standard way to expose tools and data to any AI client. \\
+Guardrail & A check that limits what an agent may read, do or output. \\
+Prompt injection & Instructions hidden in data (a web page, an article) that try to hijack the model. \\
 \bottomrule
-\end{tabular}
+\end{longtable}
+
+% =====================================================================
+\chapter{Reading list and toolbox}\label{app:reading}
+For reading and exploring, not installing. The ecosystem moves fast: check each project's
+current documentation. Items marked \textbf{$\star$} are used in this project.
+
+\section{Libraries and frameworks}
+\begin{longtable}{@{}p{3.3cm}p{11.7cm}@{}}
+\toprule
+\textbf{Area} & \textbf{Names} \\
+\midrule
+Agent orchestration & \textbf{$\star$}LangGraph, \textbf{$\star$}LangChain, LlamaIndex, CrewAI, AutoGen / AG2,
+  Semantic Kernel, smolagents (Hugging Face), Pydantic AI, OpenAI Agents SDK, Claude Agent SDK, Haystack \\
+Prompt programming & DSPy (optimises prompts from examples instead of hand-writing them) \\
+Keyword search & \textbf{$\star$}our \file{bm25.py}, rank\_bm25, bm25s, Pyserini (Lucene), Elasticsearch / OpenSearch \\
+Vector stores & Chroma, FAISS, Qdrant, Weaviate, Milvus, LanceDB, pgvector (PostgreSQL) \\
+Embeddings & \textbf{$\star$}sentence-transformers, Hugging Face \code{transformers}, FastEmbed \\
+Classic NLP / ML & \textbf{$\star$}NLTK, \textbf{$\star$}scikit-learn, spaCy, gensim (Word2Vec, LDA topics) \\
+Local LLM runners & Ollama, llama.cpp, LM Studio, vLLM \\
+Document ingestion & BeautifulSoup, trafilatura (web pages), PyMuPDF, docling, unstructured (PDF, Office) \\
+Evaluation & RAGAS, DeepEval, TruLens, promptfoo \\
+Observability & LangSmith, Langfuse, Arize Phoenix, OpenTelemetry \\
+Guardrails & Guardrails AI, NeMo Guardrails, Llama Guard \\
+Protocols & MCP (Model Context Protocol), A2A (Agent2Agent) \\
+UI and serving & \textbf{$\star$}Streamlit, Gradio, Chainlit, FastAPI \\
+\bottomrule
+\end{longtable}
+
+\section{Models}
+\begin{longtable}{@{}p{3.3cm}p{11.7cm}@{}}
+\toprule
+\textbf{Kind} & \textbf{Names} \\
+\midrule
+Sentence embeddings & \textbf{$\star$}all-MiniLM-L6-v2, all-mpnet-base-v2, BAAI bge-small/base/large-en-v1.5, bge-m3
+  (multilingual), intfloat e5 family, gte, nomic-embed-text, mxbai-embed-large \\
+Base encoders & \textbf{$\star$}bert-base-uncased, RoBERTa, DistilBERT, DeBERTa, ModernBERT \\
+Rerankers & cross-encoder/ms-marco-MiniLM-L-6-v2, bge-reranker family \\
+Open LLMs (local) & Llama (Meta), Qwen (Alibaba), Mistral, Gemma (Google), Phi (Microsoft), DeepSeek \\
+Hosted LLMs & Claude (Anthropic), GPT (OpenAI), Gemini (Google), plus open models via Groq or OpenRouter \\
+Benchmarks & MTEB leaderboard (embeddings), BEIR (retrieval), LMArena (chat models) \\
+\bottomrule
+\end{longtable}
+
+\section{Papers (in the order this handbook uses them)}
+\begin{itemize}[nosep,leftmargin=1.2em]
+  \item Porter (1980), \emph{An algorithm for suffix stripping}: the Porter stemmer.
+  \item Deerwester et al.\ (1990), \emph{Indexing by Latent Semantic Analysis}: LSA.
+  \item Robertson \& Zaragoza (2009), \emph{The Probabilistic Relevance Framework: BM25 and Beyond}.
+  \item Cormack, Clarke \& Büttcher (2009), \emph{Reciprocal Rank Fusion outperforms Condorcet and individual rank learning methods}.
+  \item Vaswani et al.\ (2017), \emph{Attention Is All You Need}: the transformer.
+  \item Devlin et al.\ (2019), \emph{BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding}.
+  \item Reimers \& Gurevych (2019), \emph{Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks}.
+  \item Karpukhin et al.\ (2020), \emph{Dense Passage Retrieval for Open-Domain Question Answering}.
+  \item Khattab \& Zaharia (2020), \emph{ColBERT}: late-interaction retrieval.
+  \item Lewis et al.\ (2020), \emph{Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks}: the RAG paper.
+  \item Wei et al.\ (2022), \emph{Chain-of-Thought Prompting Elicits Reasoning in Large Language Models}.
+  \item Yao et al.\ (2022), \emph{ReAct: Synergizing Reasoning and Acting in Language Models}.
+  \item Schick et al.\ (2023), \emph{Toolformer: Language Models Can Teach Themselves to Use Tools}.
+  \item Shinn et al.\ (2023), \emph{Reflexion: Language Agents with Verbal Reinforcement Learning}.
+  \item Asai et al.\ (2023), \emph{Self-RAG}; Yan et al.\ (2024), \emph{Corrective RAG}: the ideas behind Ch.~\ref{ch:ragagent}.
+  \item Anthropic (2024), \emph{Building effective agents}: workflows vs agents (essay).
+\end{itemize}
+
+\section{Books and courses}
+\begin{itemize}[nosep,leftmargin=1.2em]
+  \item Manning, Raghavan \& Schütze, \emph{Introduction to Information Retrieval}: free online; the classic for BM25, evaluation, LSA.
+  \item Jurafsky \& Martin, \emph{Speech and Language Processing} (3rd ed.\ drafts, free online): NLP from tokens to transformers.
+  \item Alammar \& Grootendorst, \emph{Hands-On Large Language Models}: embeddings, RAG and LLMs with code.
+  \item Chip Huyen, \emph{AI Engineering}: building and evaluating LLM applications.
+  \item LangChain Academy, \emph{Introduction to LangGraph} (free course).
+  \item Hugging Face \emph{LLM Course} and \emph{AI Agents Course} (free).
+  \item Andrej Karpathy, \emph{Neural Networks: Zero to Hero} (free videos): how the models work inside.
+  \item Stanford CS224N, \emph{NLP with Deep Learning} (lectures online).
+\end{itemize}
+
+% =====================================================================
+\chapter{Answers to ``Check yourself''}\label{app:answers}
+\small
+
+\section*{Chapter~\ref{ch:agentic}: What is agentic AI?}
+\begin{enumerate}[nosep]
+  \item In a workflow your code decides the next step; in an agent the model decides it.
+  \item A state (scratchpad), a decision function (the LLM), tools, and a loop with a stop condition.
+  \item Models can repeat themselves, chase a failing tool or misread ``done''. The limit bounds cost and time no matter what.
+  \item A workflow with a human in the loop: code decides every step, except that a human picks the recovery after a failure.
+\end{enumerate}
+
+\section*{Chapter~\ref{ch:langgraph}: LangGraph fundamentals}
+\begin{enumerate}[nosep]
+  \item A dict containing only the keys it changes; LangGraph merges it into the state (overwrite, or the key's reducer).
+  \item Each node returned a new list and the default rule overwrites, so \code{second} replaced \code{first}'s list.
+  \item A checkpointer (to save the state) and the same \code{thread\_id} on the resume call.
+  \item Checkpoints are saved between steps: input ($-1$), before \code{write\_draft} (0), after it (1, where it paused), after \code{approve} (2).
+  \item \code{add\_edge("act", "decide")} makes the loop; \code{route()} ends it (final answer or step limit).
+\end{enumerate}
+
+\section*{Chapter~\ref{ch:news}: The News Briefing graph}
+\begin{enumerate}[nosep]
+  \item \code{issues}: \code{route\_after\_parse} goes to \code{resolve\_issues} if it is non-empty.
+  \item \code{source\_index} goes up by one, \code{issues} is cleared, and \code{stage} becomes \code{"next"} (or \code{"finish"} after the last feed).
+  \item The graph package has no Streamlit code; only the way \code{interrupt} is answered differs (\code{input()} vs a radio button).
+  \item \code{next\_source} sets \code{stage="finish"} once \code{source\_index} passes the last feed, and the router then goes to \code{finish}.
+\end{enumerate}
+
+\section*{Chapter~\ref{sec:rag1}: RAG step 1}
+\begin{enumerate}[nosep]
+  \item RAG changes the \emph{prompt} (adds retrieved text); fine-tuning changes the model's \emph{weights}.
+  \item Matching compares terms; if the two sides were normalised differently, ``Elections'' would never equal ``election''.
+  \item Close to $\ln(1+0.5/(N+0.5))\approx 0$: a word in every chunk cannot tell chunks apart.
+  \item Smaller chunks are more precise but lose context; larger ones keep context but dilute scores and waste the LLM's context window.
+  \item Only chunks in the posting lists of the query's terms are scored at all; with no shared term, a chunk is never a candidate.
+\end{enumerate}
+
+\section*{Chapter~\ref{sec:rag2}: RAG step 2}
+\begin{enumerate}[nosep]
+  \item Sparse: one slot per word, mostly zeros (BM25's term counts). Dense: a few hundred numbers, all used (LSA's 100 topics).
+  \item Then cosine similarity is a single matrix product at search time.
+  \item Through shared topics: words that co-occur load on the same SVD axis, so the query and the chunk point the same way.
+  \item \code{fit} would learn a new vocabulary and topics from the query alone; the query must live in the archive's space.
+  \item Every chunk has \emph{some} cosine with the query, so without a threshold LSA always returns results.
+\end{enumerate}
+
+\section*{Chapter~\ref{sec:rag3}: RAG step 3}
+\begin{enumerate}[nosep]
+  \item Contrastive fine-tuning on sentence pairs, which makes nearby vectors mean similar texts.
+  \item Averaging the per-token vectors into one vector per text; the transformer outputs one vector per token.
+  \item They have their own sub-word tokenizer and need the raw words (``not'', word endings) for context.
+  \item The archive's chunks change rarely and are slow to embed; a query is new each time and fast to embed.
+  \item Exact rare names, codes or numbers (a person's name, ``G20''), where an exact keyword match is the strongest signal.
+\end{enumerate}
+
+\section*{Chapter~\ref{ch:measure}: Measuring and combining retrievers}
+\begin{enumerate}[nosep]
+  \item The generator can only use and cite what was retrieved; a missed source can never be recovered later.
+  \item They live on different scales and distributions; ranks are comparable, raw scores are not.
+  \item Its first relevant item (A) is at rank 2, and $1/2 = 0.5$.
+\end{enumerate}
+
+\section*{Chapter~\ref{ch:python}: Python patterns}
+\begin{enumerate}[nosep]
+  \item scikit-learn pickles the fitted vectorizer, including its tokenizer, and lambdas cannot be pickled.
+  \item One user's code accidentally changing a cached object that every other user shares.
+  \item A \code{TypedDict} is a plain dict (no checks at run time); a Pydantic model validates and converts values when it is created.
+\end{enumerate}
+
+\section*{Chapter~\ref{ch:agents}: Tools and structured output}
+\begin{enumerate}[nosep]
+  \item Your code. The model only returns a request (name and arguments).
+  \item It becomes part of the schema the model reads to decide when and how to call the tool.
+  \item \code{ToolNode} runs the requested tools and returns \code{ToolMessage}s; \code{tools\_condition} routes to the tools or to the end.
+  \item Models can return missing fields or wrong types; validation turns that into a clear error you can handle or retry.
+\end{enumerate}
+\normalsize
+
+% =====================================================================
+\chapter{Command cheat sheet}
+\begin{lstlisting}[language=bash]
+pipenv install                                        # dependencies
+pipenv run streamlit run app.py                       # the hub UI
+pipenv run python -m news_briefing.graph              # news graph in the terminal
+pipenv run python -m archive_search "query"           # all four retrievers
+pipenv run python -m archive_search "query" -m bm25 sbert --stemmer porter
+pipenv run python tests/smoke_test.py                 # every page renders
+pipenv run python tests/test_archive_search.py        # retrieval tests
+pipenv run python docs/learning/examples/03_retry_loop.py   # any example
+cd docs/learning && latexmk -pdf handbook.tex && latexmk -c # rebuild this PDF
+\end{lstlisting}
 
 \end{document}

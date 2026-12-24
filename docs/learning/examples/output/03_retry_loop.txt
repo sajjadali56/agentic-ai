@@ -1,0 +1,2 @@
+{'attempts': 3, 'result': 'data fetched on attempt 3', 'error': '', 'succeed_on': 3}
+{'attempts': 4, 'result': 'gave up after 4 attempts (timeout on attempt 4)', 'error': 'timeout on attempt 4', 'succeed_on': 99}
