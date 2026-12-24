@@ -18,7 +18,9 @@ from archive_search.retriever import Hit, Retriever
 from archive_search.text import DEFAULT_STEMMER, STEMMERS, STOPWORDS, WORD_RE, get_normaliser, tokenize
 from news_briefing.nodes import DATABASE_PATH
 from ui.components import (
+    control_panel,
     empty_state,
+    field_label,
     found_matrix,
     hero,
     highlight,
@@ -27,8 +29,8 @@ from ui.components import (
     quote,
     search_results,
     section_title,
-    sidebar_label,
     stat_tiles,
+    status_strip,
     steps,
 )
 
@@ -85,31 +87,13 @@ def show_model_card(spec: RetrieverSpec, retriever=None) -> None:
     )
 
 
-# ---------------------------------------------------------------- sidebar
+def use_example() -> None:
+    # Runs only when a pill is clicked, so typing a custom query isn't overwritten.
+    if st.session_state.get(EXAMPLE):
+        st.session_state[QUERY] = st.session_state[EXAMPLE]
 
-with st.sidebar:
-    sidebar_label("Models")
-    enabled_names = st.pills(
-        "Models", [s.name for s in RETRIEVERS], selection_mode="multi",
-        default=[s.name for s in RETRIEVERS], key="archive.models", label_visibility="collapsed",
-    )
-    st.caption("Models download once (~620 MB). Vectors are kept in SQLite, so only new articles are embedded.")
-    sidebar_label("Filters")
-    filters_slot = st.container()       # filled below, once the publishers are known
-    sidebar_label("Chunking")
-    chunk_size = st.slider("Chunk size (words)", 10, 120, DEFAULT_SIZE, step=5)
-    overlap = st.slider("Overlap (words)", 0, chunk_size - 5, min(DEFAULT_OVERLAP, chunk_size - 5))
-    sidebar_label("Word-based models")
-    stemmer = st.selectbox("Stemmer (BM25, LSA, Hybrid)", list(STEMMERS), index=list(STEMMERS).index(DEFAULT_STEMMER))
-    n_topics = st.slider("LSA topics", 5, 200, 100, step=5)
-    sidebar_label("Results")
-    top_k = st.slider("Results per model (top k)", 1, 15, 5)
-    one_per_doc = st.toggle("One result per article", value=True)
 
-settings = {"stemmer": stemmer, "n_topics": n_topics}
-specs = [s for s in RETRIEVERS if s.name in (enabled_names or [])]
-
-# ---------------------------------------------------------------- data
+# ---------------------------------------------------------------- header and inputs
 
 hero(
     eyebrow="Module · RAG retrieval lab · six models",
@@ -118,28 +102,71 @@ hero(
         "One archive, one question, six retrievers: from a 1990s formula to hybrid search with a "
         "reranker. See what each finds, why, and how well it scores on labelled questions."
     ),
-    chips=("Chunking", "Stemming", "BM25", "LSA", "BERT", "Sentence-BERT", "Vector store", "Hybrid", "Reranking", "Evaluation"),
+    docked=DATABASE_PATH.exists(),
 )
 
 if not DATABASE_PATH.exists():
     empty_state("🗄️", "No archive yet", "Run the News Briefing module first to collect articles.")
     st.stop()
 
-version = DATABASE_PATH.stat().st_mtime
-n_documents, chunks = load_chunks(chunk_size, overlap, version)
+with control_panel("archive"):
+    query = st.text_input(
+        "Question", key=QUERY, placeholder="Ask about anything in the archive, e.g. 'peace negotiations'",
+        label_visibility="collapsed", icon=":material/search:",
+    )
+    st.pills("Try", EXAMPLES, key=EXAMPLE, on_change=use_example, label_visibility="collapsed")
+
+    field_label("Models to compare")
+    enabled_names = st.pills(
+        "Models", [s.name for s in RETRIEVERS], selection_mode="multi",
+        default=[s.name for s in RETRIEVERS], key="archive.models", label_visibility="collapsed",
+    )
+    publishers_column, since_column, settings_column = st.columns([5, 2.4, 2], gap="medium")
+    with settings_column:
+        field_label("Fine-tune")
+        with st.popover("Search settings", icon=":material/tune:", width="stretch"):
+            field_label("Results")
+            top_k = st.slider("Results per model (top k)", 1, 15, 5)
+            one_per_doc = st.toggle("One result per article", value=True)
+            field_label("Chunking (all models)")
+            chunk_size = st.slider("Chunk size (words)", 10, 120, DEFAULT_SIZE, step=5)
+            overlap = st.slider("Overlap (words)", 0, chunk_size - 5, min(DEFAULT_OVERLAP, chunk_size - 5))
+            field_label("Word-based models")
+            stemmer = st.selectbox(
+                "Stemmer (BM25, LSA, Hybrid)", list(STEMMERS), index=list(STEMMERS).index(DEFAULT_STEMMER)
+            )
+            n_topics = st.slider("LSA topics", 5, 200, 100, step=5)
+
+    version = DATABASE_PATH.stat().st_mtime
+    n_documents, chunks = load_chunks(chunk_size, overlap, version)
+    with publishers_column:
+        field_label("Publishers")
+        chosen_sources = st.multiselect(
+            "Publishers", sorted({c.metadata["source"] for c in chunks}), key="archive.sources",
+            placeholder="All publishers", label_visibility="collapsed",
+        )
+    with since_column:
+        field_label("Published since")
+        since = st.date_input(
+            "Published since (UTC)", value=None, key="archive.since", format="YYYY-MM-DD", label_visibility="collapsed"
+        )
+    where = Filters(sources=tuple(chosen_sources), since=since.isoformat() if since else "")
+    status_strip([
+        (n_documents, "articles"),
+        (f"{sum(where.allows(c) for c in chunks)} of {len(chunks)}", "chunks searched"),
+        (f"{chunk_size}/{overlap}", "words/overlap"),
+        (stemmer, "stemmer"),
+        (f"top {top_k}", "per model"),
+    ])
+
+settings = {"stemmer": stemmer, "n_topics": n_topics}
+specs = [s for s in RETRIEVERS if s.name in (enabled_names or [])]
+
 if len(chunks) < 3:
     empty_state("🗄️", "The archive is too small", "Run the News Briefing module first to collect articles.")
     st.stop()
-
-with filters_slot:
-    chosen_sources = st.multiselect(
-        "Publishers", sorted({c.metadata["source"] for c in chunks}), key="archive.sources", placeholder="All publishers"
-    )
-    since = st.date_input("Published since (UTC)", value=None, key="archive.since", format="YYYY-MM-DD")
-where = Filters(sources=tuple(chosen_sources), since=since.isoformat() if since else "")
-
 if not specs:
-    empty_state("🧩", "No model selected", "Pick at least one model in the sidebar.")
+    empty_state("🧩", "No model selected", "Pick at least one model in the panel above.")
     st.stop()
 
 retrievers: dict[str, Retriever] = {}
@@ -151,28 +178,6 @@ for spec in specs:
         except Exception as exc:  # noqa: BLE001 - e.g. no internet for the first model download
             st.warning(f"{spec.name} could not be loaded: {exc}")
 specs = [s for s in specs if s.key in retrievers]
-
-stat_tiles(
-    [
-        ("Documents", n_documents, "articles in news.db"),
-        ("Chunks", len(chunks), f"{chunk_size} words, {overlap} overlap"),
-        ("Models", len(specs), ", ".join(s.name for s in specs)),
-        ("Stemmer", stemmer, "for BM25 & LSA"),
-    ]
-)
-
-
-def use_example() -> None:
-    # Runs only when a pill is clicked, so typing a custom query isn't overwritten.
-    if st.session_state.get(EXAMPLE):
-        st.session_state[QUERY] = st.session_state[EXAMPLE]
-
-
-st.pills("Try", EXAMPLES, key=EXAMPLE, on_change=use_example, label_visibility="collapsed")
-query = st.text_input(
-    "Question", key=QUERY, placeholder="Ask about anything in the archive, e.g. 'peace negotiations'",
-    label_visibility="collapsed",
-)
 
 normalise = get_normaliser(stemmer)
 terms = set(tokenize(query, stemmer)) if query else set()
@@ -229,23 +234,11 @@ tabs = st.tabs(tab_labels)
 all_tab, model_tabs, evaluation_tab, inspect_tab, how_tab = tabs[0], tabs[1:-3], tabs[-3], tabs[-2], tabs[-1]
 
 with all_tab:
-    for start in range(0, len(specs), 3):
-        for column, spec in zip(st.columns(3, gap="small"), specs[start:start + 3]):
-            with column:
-                show_model_card(spec, retrievers[spec.key])
-
-    if not query:
-        empty_state("🔎", "Ask a question", "Type a few words or pick an example, then open each model's tab.")
-    elif not terms and any(s.key in ("bm25", "lsa") for s in specs):
+    if query and not terms and any(s.key in ("bm25", "lsa") for s in specs):
         st.caption("Every word was a stopword, so BM25 and LSA have nothing to match; the BERT models still try.")
 
     if query:
         everyone = sum(1 for ranks in found.values() if len(ranks) == len(specs))
-        stat_tiles(
-            [(s.name, len(results[s.key]), f"{sum(1 for r in found.values() if set(r) == {s.key})} only here")
-             for s in specs]
-            + [("Found by all", everyone, "strongest evidence")]
-        )
         if found:
             section_title("Which model found what", "#rank in that model's list · sorted by agreement · Hybrid and Reranker reuse the others' results")
             meta = {hit.chunk.doc_id: hit.chunk.metadata for hits in results.values() for hit in hits}
@@ -257,8 +250,20 @@ with all_tab:
                 key=lambda row: (-len(row["ranks"]), sum(row["ranks"].values()) / len(row["ranks"])),
             )
             found_matrix(rows, [(s.key, s.name) for s in specs])
+            section_title("At a glance", "articles found per model")
+            stat_tiles(
+                [(s.name, len(results[s.key]), f"{sum(1 for r in found.values() if set(r) == {s.key})} only here")
+                 for s in specs]
+                + [("Found by all", everyone, "strongest evidence")]
+            )
         else:
-            empty_state("🤷", "Nobody found anything", "Try another query, or lower the thresholds in the model tabs.")
+            empty_state("🤷", "Nobody found anything", "Try another query, clear the filters, or lower the thresholds in the model tabs.")
+
+    section_title("Meet the models", "open a model's tab for its own ranked results")
+    for start in range(0, len(specs), 3):
+        for column, spec in zip(st.columns(3, gap="small"), specs[start:start + 3]):
+            with column:
+                show_model_card(spec, retrievers[spec.key])
 
 for tab, spec in zip(model_tabs, specs):
     with tab:

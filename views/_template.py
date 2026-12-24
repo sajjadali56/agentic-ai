@@ -10,13 +10,16 @@
 
 import streamlit as st
 
-from ui.components import empty_state, hero, section_title, sidebar_label
+from ui.components import control_panel, empty_state, hero, section_title, status_strip
 
-hero(eyebrow="Module · new", title="My Module", subtitle="One sentence about what this module demonstrates.")
+hero(eyebrow="Module · new", title="My Module", subtitle="One sentence about what this module demonstrates.", docked=True)
 
-with st.sidebar:
-    sidebar_label("Controls")
-    st.button("Run", type="primary", width="stretch")
+# Inputs live on the page, never in the sidebar (that is for navigation).
+with control_panel("my_module"):
+    left, right = st.columns([4, 1], vertical_alignment="center")
+    left.text_input("Input", placeholder="What should it do?", label_visibility="collapsed", icon=":material/search:")
+    right.button("Run", type="primary", width="stretch")
+    status_strip([(0, "runs so far")])
 
 section_title("Results")
 empty_state("✨", "Nothing here yet", "Wire up your graph and render its output here.")

@@ -723,7 +723,7 @@ sides would never match.
 
 \subsection*{Stemming: four ways to cut a word down}
 Stemming chops suffixes so that different forms of a word become one term.
-\file{text.py} offers four stemmers (pick one in the sidebar, or use \code{-{}-stemmer} in the CLI):
+\file{text.py} offers four stemmers (pick one under \emph{Search settings}, or use \code{-{}-stemmer} in the CLI):
 \begin{center}
 \begin{tabular}{@{}llll@{}}
 \toprule
@@ -1036,7 +1036,7 @@ RetrieverSpec(key="sbert", name="Sentence-BERT", family="Dense - fine-tuned",
               uses=(),            # settings that change the index
               build=_sbert, min_score=SBERT_MIN_SCORE, ...)   # 0.3
 \end{lstlisting}
-\code{uses} lists which sidebar settings affect an index (BM25 uses the stemmer;
+\code{uses} lists which search settings affect an index (BM25 uses the stemmer;
 LSA uses the stemmer and the number of topics; BERT uses neither). The page passes only
 those settings to its cache, so changing the stemmer does not re-embed the archive with BERT.
 
@@ -1307,7 +1307,7 @@ With keywords and vectors in one file, you have both halves of hybrid search
   \item[\file{filters.py}] \code{Filters(sources, since)} is passed to every retriever as \code{where=...}.
         BM25 and LSA check it in Python (\code{allows}), the store in SQL (\code{sql}), and a test
         proves that both give the same answer.
-  \item[The page and the CLI] Publisher and date filters are in the sidebar. In the terminal:\\
+  \item[The page and the CLI] Publisher and date filters are under the search box. In the terminal:\\
         \code{python -m archive\_search "talks" -{}-source "BBC News" -{}-since 2026-12-22}
   \item[\file{tests/test\_store\_and\_evaluation.py}] Uses hand-made 2-number vectors and a fake model, so
         it runs without loading any neural network.
@@ -1526,6 +1526,17 @@ the menu and runs whichever page is selected. Code in \file{app.py} runs
         \code{steps}, \code{graph\_diagram}, \dots
 \end{description}
 
+\paragraph{Inputs live on the page.} The sidebar is for navigation only. Each page puts its inputs in one
+card that overlaps the header, so the question, the filters and the answer read from top to bottom:
+\begin{lstlisting}
+hero(eyebrow="...", title="...", subtitle="...", docked=True)   # leaves room for the panel
+with control_panel("archive"):
+    query = st.text_input(...)
+    with st.popover("Search settings"):      # rarely changed settings, one click away
+        top_k = st.slider(...)
+    status_strip([(141, "articles")])        # what the current settings mean
+\end{lstlisting}
+
 \begin{gotcha}[HTML inside \texttt{st.markdown}]
 \begin{itemize}[nosep]
   \item Always \code{html.escape} data (the \code{esc} helper). Feed titles can contain \code{<} or quotes.
@@ -1562,8 +1573,8 @@ never re-embeds the archive with BERT. Arguments must be hashable, hence a tuple
         widget changed. The example pills use it to fill the search box without overwriting
         what you typed on every rerun, a bug that an \code{if picked:} check would cause.
   \item[Keyed containers] \code{st.container(key="modcard-news")} gets the CSS class
-        \code{st-key-modcard-news}. \file{styles.py} uses that to style real widgets (the
-        clickable title and button on the home cards) as one card.
+        \code{st-key-modcard-news}. \file{styles.py} uses that to style real widgets as one card:
+        the home cards and every \code{control\_panel}.
 \end{description}
 
 \section{Testing}
@@ -1653,7 +1664,7 @@ expected. This is \emph{structural typing} (``duck typing'', checked statically)
 \section{Resources and laziness}
 \begin{description}[style=nextline,leftmargin=1.2em]
   \item[Context managers] \code{with sqlite3.connect(path) as connection:} commits on success and
-        rolls back on error; \code{with st.sidebar:} sends widgets to the sidebar.
+        rolls back on error; \code{with st.popover(...):} puts widgets inside the popover.
   \item[Lazy imports] \code{\_bert()} imports \file{embeddings.py} (and so PyTorch) only when BERT is
         actually built, so the CLI with \code{-m bm25} starts in a fraction of a second.
   \item[Generators] \code{search\_results(\{...\} for hit in hits)} passes a generator: items are

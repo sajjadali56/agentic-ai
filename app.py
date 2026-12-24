@@ -11,7 +11,7 @@ import streamlit as st
 from ui.registry import sections
 from ui.styles import apply_styles
 
-st.set_page_config(page_title="Agentic AI Lab", page_icon="assets/icon.svg", layout="wide")
+st.set_page_config(page_title="Agentic AI Lab", page_icon="assets/icon.svg", layout="wide", initial_sidebar_state=240)
 apply_styles()
 st.logo("assets/logo.svg", icon_image="assets/icon.svg", size="large")
 

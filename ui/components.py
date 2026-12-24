@@ -27,14 +27,29 @@ def _render(markup: str) -> None:
 
 # ---------------------------------------------------------------- layout
 
-def sidebar_label(text: str) -> None:
-    _render(f'<div class="side-label">{esc(text)}</div>')
+def field_label(text: str) -> None:
+    """Small caption above a widget whose own label is hidden."""
+    _render(f'<div class="field-label">{esc(text)}</div>')
 
 
-def hero(eyebrow: str, title: str, subtitle: str, chips: Iterable[str] = ()) -> None:
+def control_panel(module_key: str):
+    """The card that holds a page's inputs. Call it right after ``hero(..., docked=True)``:
+    the panel overlaps the hero's lower edge, so header and inputs read as one block.
+    Use as ``with control_panel("archive"): ...``; the sidebar is for navigation only."""
+    return st.container(key=f"panel-{module_key}")
+
+
+def status_strip(items: Iterable[tuple[object, str]]) -> None:
+    """One quiet line of facts, e.g. (141, "articles"), to close a control panel."""
+    facts = "".join(f"<span><b>{esc(value)}</b> {esc(label)}</span>" for value, label in items)
+    _render(f'<div class="status-strip">{facts}</div>')
+
+
+def hero(eyebrow: str, title: str, subtitle: str, chips: Iterable[str] = (), docked: bool = False) -> None:
+    """Page header. ``docked`` leaves room for a control panel on its lower edge."""
     chip_html = "".join(f"<span>{esc(c)}</span>" for c in chips)
     _render(
-        f'<div class="hero"><div class="eyebrow">{esc(eyebrow)}</div>'
+        f'<div class="hero{" docked" if docked else ""}"><div class="eyebrow">{esc(eyebrow)}</div>'
         f"<h1>{esc(title)}</h1><p>{esc(subtitle)}</p>"
         + (f'<div class="chips">{chip_html}</div>' if chip_html else "")
         + "</div>"

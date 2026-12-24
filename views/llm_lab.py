@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui.components import empty_state, hero, section_title, steps
+from ui.components import callout, empty_state, hero, section_title, steps
 
 hero(
     eyebrow="Module · planned",
@@ -12,6 +12,8 @@ hero(
 )
 
 empty_state("🧪", "Under construction", "This page is wired into the hub already. Build the graph, then replace this placeholder.")
+
+callout("Before you start", "Install Ollama, then run “ollama pull llama3.2” and “ollama serve” in a terminal.")
 
 section_title("Roadmap")
 steps(
@@ -23,6 +25,3 @@ steps(
         ("Swap the brain", "Make the model a setting: Ollama locally, a hosted model when you need more power."),
     ]
 )
-
-with st.sidebar:
-    st.caption("Tip: `ollama pull llama3.2` and `ollama serve` before starting this module.")

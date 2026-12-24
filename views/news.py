@@ -13,12 +13,12 @@ from news_briefing.storage import read_articles
 from ui.components import (
     article_grid,
     callout,
+    control_panel,
     empty_state,
     graph_diagram,
     hero,
     section_title,
-    sidebar_label,
-    stat_tiles,
+    status_strip,
     steps,
     timeline,
 )
@@ -49,52 +49,45 @@ def diagram_graph():
     return build_news_graph()
 
 
-# ---------------------------------------------------------------- sidebar
-
-with st.sidebar:
-    sidebar_label("Control room")
-    if st.button("Refresh all sources", type="primary", icon=":material/sync:", width="stretch"):
-        st.session_state[GRAPH] = build_news_graph()
-        st.session_state[CONFIG] = {"configurable": {"thread_id": f"streamlit-{uuid.uuid4()}"}}
-        run_graph(initial_state())
-    st.caption(f"{len(NEWS_SOURCES)} feeds configured in news_briefing/sources.py")
-
-    state = st.session_state.get(STATE)
-    payload = pending_interrupt(state)
-    if payload:
-        callout(f"Paused at {payload.get('source')}", "; ".join(payload.get("issues", [])))
-        decision = st.radio("How should the graph recover?", ["retry", "skip", "stop"], horizontal=True)
-        if st.button("Resume graph", icon=":material/play_arrow:", width="stretch"):
-            run_graph(Command(resume=decision))
-
-    history = (state or {}).get("history", [])
-    if history:
-        sidebar_label("Recent activity")
-        timeline(reversed(history[-8:]))
-
-# ---------------------------------------------------------------- main
+# ---------------------------------------------------------------- header and inputs
 
 hero(
     eyebrow="Module · LangGraph workflow",
     title="The Daily Graph",
     subtitle="Independent RSS briefing, collected node by node and archived locally in SQLite.",
     chips=[source["name"] for source in NEWS_SOURCES],
+    docked=True,
 )
 
-briefing_tab, how_tab = st.tabs([":material/feed: Briefing", ":material/account_tree: How it works"])
+all_rows = read_articles(DATABASE_PATH)
+everything = pd.DataFrame(all_rows, columns=COLUMNS).fillna("")
+frame = everything
 
-with briefing_tab:
-    all_rows = read_articles(DATABASE_PATH)
-    if not all_rows:
-        empty_state("🗞️", "Nothing collected yet", "Press “Refresh all sources” in the sidebar to run the graph.")
-    else:
-        frame = pd.DataFrame(all_rows, columns=COLUMNS).fillna("")
+with control_panel("news"):
+    left, right = st.columns([4, 1.4], vertical_alignment="center")
+    search = left.text_input(
+        "Search", placeholder="Search headlines and summaries, e.g. election, economy, climate",
+        label_visibility="collapsed", icon=":material/search:",
+    )
+    refresh = right.button("Refresh all sources", type="primary", icon=":material/sync:", width="stretch")
+    if refresh:
+        st.session_state[GRAPH] = build_news_graph()
+        st.session_state[CONFIG] = {"configurable": {"thread_id": f"streamlit-{uuid.uuid4()}"}}
+        run_graph(initial_state())
 
-        left, right = st.columns([3, 2], vertical_alignment="bottom")
-        search = left.text_input("Search", placeholder="Try: election, economy, climate", label_visibility="collapsed")
-        publishers = ["All", *sorted(frame["source"].unique())]
-        chosen = right.pills("Publisher", publishers, default="All", label_visibility="collapsed") or "All"
+    state = st.session_state.get(STATE)
+    payload = pending_interrupt(state)
+    if payload:
+        callout(f"Paused at {payload.get('source')}", "; ".join(payload.get("issues", [])))
+        choice, action = st.columns([4, 1.4], vertical_alignment="bottom")
+        decision = choice.radio("How should the graph recover?", ["retry", "skip", "stop"], horizontal=True)
+        if action.button("Resume graph", icon=":material/play_arrow:", width="stretch"):
+            run_graph(Command(resume=decision))
 
+    chosen = "All"
+    if all_rows:
+        publishers = ["All", *sorted(everything["source"].unique())]
+        chosen = st.pills("Publisher", publishers, default="All", label_visibility="collapsed") or "All"
         if search:
             needle = search.casefold()
             frame = frame[
@@ -104,21 +97,33 @@ with briefing_tab:
         if chosen != "All":
             frame = frame[frame["source"] == chosen]
 
-        stat_tiles(
-            [
-                ("Stories shown", len(frame), "after filters"),
-                ("Publishers", frame["source"].nunique(), "in this view"),
-                ("Last fetch", frame["fetched_at"].max()[:16] if len(frame) else "—", "UTC"),
-                ("Archive", len(all_rows), "rows in news.db"),
-            ]
-        )
+    status_strip([
+        (f"{len(frame)} of {len(all_rows)}", "stories shown"),
+        (len(NEWS_SOURCES), "feeds"),
+        (everything["fetched_at"].max()[:16] if all_rows else "never", "last fetch (UTC)"),
+    ])
 
+    history = (state or {}).get("history", [])
+    if history:
+        with st.expander(f"Last run: {len(history)} steps", icon=":material/history:"):
+            timeline(history)
+
+# ---------------------------------------------------------------- content
+
+briefing_tab, how_tab = st.tabs([":material/feed: Briefing", ":material/account_tree: How it works"])
+
+with briefing_tab:
+    if not all_rows:
+        empty_state("🗞️", "Nothing collected yet", "Press “Refresh all sources” above to run the graph.")
+    else:
         frame = frame.sort_values(["fetched_at", "id"], ascending=[False, False])
         section_title("Today’s briefing" if chosen == "All" else chosen, f"{len(frame)} stories")
         if frame.empty:
             empty_state("🔎", "No matches", "Try a different search term or publisher.")
         else:
-            article_grid(frame.to_dict("records"))
+            # The day is enough on a card: "Wed, 23 Dec 2026 09:00:29 GMT" -> "Wed, 23 Dec 2026"
+            days = frame["published"].str.replace(r"\s\d\d:.*$", "", regex=True)
+            article_grid(frame.assign(published=days).to_dict("records"))
 
 with how_tab:
     section_title("The graph", "Dashed orange edges are conditional routes")

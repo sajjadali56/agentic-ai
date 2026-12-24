@@ -34,6 +34,7 @@ cd docs/learning && latexmk -pdf handbook.tex && latexmk -c   # rebuild handbook
 
 - Keep graph or business logic in its own package and keep `views/*.py` presentation-only.
 - New module: create a package, copy `views/_template.py`, add a `Module(...)` to `ui/registry.py`, run the smoke test, and add a handbook section.
+- Page inputs go on the page, in `control_panel("<key>")` right after `hero(..., docked=True)`; rarely used settings go in a popover there. The sidebar is for navigation only.
 - Session-state keys are namespaced by module key (`"news.state"`), never bare names.
 - Components: escape all data with `esc()`, build HTML as compact strings (no indentation or blank lines, or Markdown breaks it), and use classes from `styles.py` instead of inline styles.
 - Use the current Streamlit API (`width="stretch"`, not the deprecated `use_container_width`).

@@ -61,19 +61,35 @@ section[data-testid="stSidebar"] [data-testid="stSidebarNavLink"][aria-current="
 }}
 section[data-testid="stSidebar"] [data-testid="stSidebarNavSeparator"] {{ border-color: #2c303b; }}
 section[data-testid="stSidebar"] hr {{ border-color: #2c303b; }}
-section[data-testid="stSidebar"] .stRadio label p {{ color: #e9eaee !important; }}
 
-.side-label {{
-  font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
-  color: #8a90a0 !important; margin: 18px 0 8px;
+/* ---------- Control panel: a page's inputs, docked onto the hero ---------- */
+div[class*="st-key-panel-"] {{
+  position: relative; z-index: 2; width: auto; margin: -78px 28px 14px; padding: 22px 24px 16px; gap: .85rem;
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-hover);
 }}
-.timeline {{ border-left: 2px solid #2f3440; margin-left: 4px; padding-left: 12px; }}
-.timeline div {{ font: 12px var(--mono); color: #c4c8d2 !important; padding: 3px 0; }}
+div[class*="st-key-panel-"]::before {{
+  content: ""; position: absolute; left: 24px; right: 24px; top: -1px; height: 3px; border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, var(--ember), var(--violet));
+}}
+div[class*="st-key-panel-"] [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
+div[class*="st-key-panel-"] [data-testid="stColumn"] [data-testid="stVerticalBlock"] {{ gap: .45rem; }}
+div[class*="st-key-panel-"] [data-testid="stTextInput"] input {{ font-size: 17px; }}
+.field-label {{
+  font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+}}
+.status-strip {{
+  display:flex; flex-wrap:wrap; gap: 6px 22px; padding-top: 12px; border-top: 1px solid var(--line);
+  font: 12.5px var(--mono); color: var(--muted);
+}}
+.status-strip b {{ color: var(--ink); font-weight: 600; }}
+@media (max-width: 760px) {{ div[class*="st-key-panel-"] {{ margin-left: 0; margin-right: 0; padding: 18px 16px 14px; }} }}
+.timeline {{ border-left: 2px solid var(--line); margin-left: 4px; padding-left: 12px; }}
+.timeline div {{ font: 12px var(--mono); color: var(--ink-2); padding: 3px 0; }}
 .callout {{
   border-radius: 12px; padding: 12px 14px; margin: 10px 0;
-  background: rgba(224,103,58,.12); border: 1px solid rgba(224,103,58,.45);
+  background: var(--ember-soft); border: 1px solid rgba(224,103,58,.45);
 }}
-.callout b {{ color: #ffb08d !important; }}
+.callout b {{ color: #a8471f; }}
 .callout div {{ font-size: 13px; margin-top: 4px; }}
 
 /* ---------- Hero / page header ---------- */
@@ -88,6 +104,7 @@ section[data-testid="stSidebar"] .stRadio label p {{ color: #e9eaee !important; 
 .hero .eyebrow {{
   font: 600 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #f4a37f;
 }}
+.hero.docked {{ padding-bottom: 104px; margin-bottom: 0; }}
 .hero h1 {{ color:#fff !important; font: 700 44px/1.05 var(--display) !important; margin: 10px 0 10px; padding:0; }}
 .hero p {{ color: #c9ccd6; font-size: 16px; max-width: 720px; margin: 0; }}
 .hero .chips {{ margin-top: 18px; display:flex; flex-wrap:wrap; gap:8px; }}
@@ -98,11 +115,11 @@ section[data-testid="stSidebar"] .stRadio label p {{ color: #e9eaee !important; 
 
 .section-title {{ display:flex; align-items:baseline; justify-content:space-between; margin: 28px 0 14px; }}
 .section-title h2 {{ font: 700 26px var(--display) !important; margin:0; padding:0; }}
-.section-title span {{ color: var(--muted); font-size: 13px; }}
+.section-title > span {{ color: var(--muted); font-size: 13px; }}   /* not the span Streamlit puts inside h2 */
 
 /* ---------- Pills ---------- */
 .pill {{
-  display:inline-block; font: 700 10.5px var(--body); letter-spacing:.08em; text-transform:uppercase;
+  display:inline-block; white-space: nowrap; font: 700 10.5px var(--body); letter-spacing:.08em; text-transform:uppercase;
   padding: 4px 9px; border-radius: 999px; background: var(--ember-soft); color: #a8471f;
 }}
 .pill.live {{ background: var(--teal-soft); color: var(--teal); }}
