@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agentic AI Lab carousel</title>
+<style>
+@page { size: 1080px 1350px; margin: 0; }
+* { box-sizing: border-box; margin: 0; }
+body { font-family: "Segoe UI", sans-serif; color: #14161c; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.slide { width: 1080px; height: 1350px; padding: 90px 80px 130px; background: #f7f5f0; position: relative; overflow: hidden; break-after: page; display: flex; flex-direction: column; }
+.slide:last-child { break-after: auto; }
+.dark { background: #14161c; color: #f7f5f0; }
+h1 { font-size: 104px; line-height: 1.06; letter-spacing: -3px; }
+h2 { font-size: 68px; line-height: 1.1; letter-spacing: -1.5px; }
+p { font-size: 36px; line-height: 1.42; margin-top: 30px; color: #4b4e58; }
+.dark p { color: #b9bcc6; }
+em { font-style: normal; color: #e0673a; }
+.shot { margin-top: 50px; border-radius: 20px; border: 2px solid #e6e2d9; overflow: hidden; background: #fff; }
+.shot img { display: block; width: 100%; }
+table { width: 100%; margin-top: 40px; border-collapse: collapse; font-size: 28px; background: #fff; }
+th { font-size: 23px; color: #6d707a; padding: 20px 4px; }
+td { padding: 19px 4px; text-align: center; border-top: 2px solid #e6e2d9; font-weight: 600; }
+th:first-child, td:first-child { text-align: left; padding-left: 18px; width: 330px; }
+td.hit { background: #e2f3ef; color: #11756a; } td.no { color: #a3a6af; }
+.tall { flex: 1; min-height: 0; background: #f7f5f0; }
+.tall img { height: 100%; object-fit: contain; }
+.mid { margin: auto 0; }
+.foot { position: absolute; left: 80px; right: 80px; bottom: 54px; display: flex; justify-content: space-between; font-size: 26px; color: #6d707a; }
+.dark .foot { color: #9da1ad; }
+.bars { margin-top: 60px; display: grid; gap: 30px; }
+.bar { display: grid; grid-template-columns: 270px 1fr 100px; align-items: center; gap: 22px; font-size: 34px; font-weight: 600; }
+.track { height: 54px; background: #e9e5dc; border-radius: 8px; }
+.fill { height: 100%; background: #8b8f9b; border-radius: 8px; }
+.fill.hot { background: #e0673a; }
+.num { text-align: right; }
+.group { font-size: 38px; font-weight: 700; margin-top: 60px; }
+.group + .bars { margin-top: 26px; }
+.dots { display: flex; gap: 16px; }
+.dot { width: 58px; height: 58px; border-radius: 50%; border: 4px solid #5b5f6b; }
+.dot.on { background: #e0673a; border-color: #e0673a; }
+.row { display: grid; grid-template-columns: 300px 1fr 90px; align-items: center; font-size: 36px; font-weight: 600; }
+.rows { display: grid; gap: 34px; margin-top: 60px; }
+ol { list-style: none; padding: 0; margin-top: 50px; display: grid; gap: 28px; }
+li { font-size: 38px; line-height: 1.35; padding-left: 34px; border-left: 6px solid #e0673a; }
+</style>
+</head>
+<body>
+
+<section class="slide dark">
+  <div class="mid">
+    <h1>My best search method returned results <em>even when there was nothing to find</em></h1>
+    <p>I compared six retrieval pipelines on my own news archive. Here is what I found.</p>
+  </div>
+  <div class="foot"><span>Learning agentic AI by building it</span><span>1 / 8</span></div>
+</section>
+
+<section class="slide">
+  <h2>One lab, built piece by piece</h2>
+  <p>A Python app with a LangGraph news workflow and a retrieval lab. Each new idea becomes a module I can run and test.</p>
+  <div class="shot"><img src="screenshots/01-home.png" alt="Home page of the app"></div>
+  <div class="foot"><span>Python, LangGraph, Streamlit, SQLite</span><span>2 / 8</span></div>
+</section>
+
+<section class="slide">
+  <h2>A workflow that stops to ask me</h2>
+  <p>It reads RSS feeds one by one. If a feed fails, it pauses and I choose: retry, skip or stop.</p>
+  <div class="shot tall"><img src="screenshots/crop-news-graph.png" alt="Diagram of the news workflow"></div>
+  <div class="foot"><span>LangGraph: state, routing, human in the loop</span><span>3 / 8</span></div>
+</section>
+
+<section class="slide">
+  <h2>One question, six search methods</h2>
+  <p>I searched for &ldquo;birds moving north&rdquo;. Numbers are ranks. A dash means not in that method&rsquo;s top 5.</p>
+  <table><tr><th>Article</th><th>BM25</th><th>LSA</th><th>BERT</th><th>S-BERT</th><th>Hybrid</th><th>Rerank</th></tr><tr><td>Chiffchaffs move to Scotland</td><td class="hit">#1</td><td class="hit">#1</td><td class="no">–</td><td class="hit">#1</td><td class="hit">#1</td><td class="hit">#1</td></tr><tr><td>Protest laws in Victoria</td><td class="hit">#5</td><td class="hit">#3</td><td class="hit">#5</td><td class="no">–</td><td class="hit">#5</td><td class="hit">#5</td></tr><tr><td>Storm Diane batters Spain</td><td class="hit">#2</td><td class="hit">#5</td><td class="no">–</td><td class="no">–</td><td class="hit">#2</td><td class="hit">#2</td></tr><tr><td>North Korea accuses Japan</td><td class="hit">#3</td><td class="hit">#2</td><td class="no">–</td><td class="no">–</td><td class="hit">#3</td><td class="hit">#4</td></tr><tr><td>Kim on nuclear forces</td><td class="hit">#4</td><td class="hit">#4</td><td class="no">–</td><td class="no">–</td><td class="hit">#4</td><td class="hit">#3</td></tr></table>
+  <p>Only the first article is about birds. Sentence-BERT returned just that one. The word &ldquo;north&rdquo; helped pull in North Korea.</p>
+  <div class="foot"><span>From keyword search to a reranker</span><span>4 / 8</span></div>
+</section>
+
+<section class="slide">
+  <h2>How many relevant articles reach the top 5?</h2>
+  <div class="bars">
+    <div class="bar"><span>BERT</span><div class="track"><div class="fill" style="width:67.6%"></div></div><span class="num">0.68</span></div>
+    <div class="bar"><span>LSA</span><div class="track"><div class="fill" style="width:83.5%"></div></div><span class="num">0.84</span></div>
+    <div class="bar"><span>BM25</span><div class="track"><div class="fill" style="width:84.3%"></div></div><span class="num">0.84</span></div>
+    <div class="bar"><span>Sentence-BERT</span><div class="track"><div class="fill" style="width:94.7%"></div></div><span class="num">0.95</span></div>
+    <div class="bar"><span>Hybrid</span><div class="track"><div class="fill" style="width:95.2%"></div></div><span class="num">0.95</span></div>
+    <div class="bar"><span>Reranker</span><div class="track"><div class="fill hot" style="width:97.6%"></div></div><span class="num">0.98</span></div>
+  </div>
+  <p>Hybrid combines BM25 and Sentence-BERT, and barely beat Sentence-BERT alone. The reranker is a second stage: it reorders Hybrid&rsquo;s top 20.</p>
+  <div class="foot"><span>Recall@5 on 25 answerable queries. Gaps under 0.04 are ties.</span><span>5 / 8</span></div>
+</section>
+
+<section class="slide">
+  <h2>Keyword search still wins on names</h2>
+  <div class="group">Queries with names</div>
+  <div class="bars">
+    <div class="bar"><span>BM25</span><div class="track"><div class="fill hot" style="width:97.1%"></div></div><span class="num">0.97</span></div>
+    <div class="bar"><span>Sentence-BERT</span><div class="track"><div class="fill" style="width:84%"></div></div><span class="num">0.84</span></div>
+  </div>
+  <div class="group">Queries in everyday words</div>
+  <div class="bars">
+    <div class="bar"><span>BM25</span><div class="track"><div class="fill" style="width:79.3%"></div></div><span class="num">0.79</span></div>
+    <div class="bar"><span>Sentence-BERT</span><div class="track"><div class="fill hot" style="width:98.9%"></div></div><span class="num">0.99</span></div>
+  </div>
+  <p>BM25 matches exact words. Sentence-BERT matches meaning. Each one covers the other&rsquo;s weak spot.</p>
+  <div class="foot"><span>Recall@5 by type of query</span><span>6 / 8</span></div>
+</section>
+
+<section class="slide dark">
+  <h2>Then I tested 5 queries with no answer in the archive</h2>
+  <p>Each orange dot is a query where the method returned results anyway: a false positive.</p>
+  <div class="rows">
+    <div class="row"><span>LSA</span><div class="dots"><i class="dot on"></i><i class="dot on"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div><span>2/5</span></div>
+    <div class="row"><span>Sentence-BERT</span><div class="dots"><i class="dot on"></i><i class="dot on"></i><i class="dot"></i><i class="dot"></i><i class="dot"></i></div><span>2/5</span></div>
+    <div class="row"><span>BM25</span><div class="dots"><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i><i class="dot"></i><i class="dot"></i></div><span>3/5</span></div>
+    <div class="row"><span>BERT</span><div class="dots"><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i></div><span>5/5</span></div>
+    <div class="row"><span>Hybrid</span><div class="dots"><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i></div><span>5/5</span></div>
+    <div class="row"><span>Reranker</span><div class="dots"><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i><i class="dot on"></i></div><span>5/5</span></div>
+  </div>
+  <p>Better ranking did not solve knowing when to return nothing.</p>
+  <div class="foot"><span>Fewer is better</span><span>7 / 8</span></div>
+</section>
+
+<section class="slide dark">
+  <div class="mid">
+    <h2>What I&rsquo;m building next</h2>
+    <ol>
+      <li>A local LLM that answers with citations, or admits it doesn&rsquo;t know</li>
+      <li>Agent runs that survive a restart</li>
+      <li>A FastAPI backend and an MCP server</li>
+    </ol>
+    <h2 style="margin-top:110px"><em>How does your RAG system handle context that doesn&rsquo;t support an answer?</em></h2>
+  </div>
+  <div class="foot"><span>Tell me in the comments</span><span>8 / 8</span></div>
+</section>
+
+</body>
+</html>
